@@ -1,49 +1,73 @@
 # Quick start
 
-Run one generated system in a .NET 10 console app.
+## 1. Add the NuGet packages
 
-## 1. Create a project and install DeltaECS
+Add [DeltaECS](https://www.nuget.org/packages/DeltaECS/) and [DeltaECS.Generators](https://www.nuget.org/packages/DeltaECS.Generators/) to your project:
 
-```sh
-dotnet new console --framework net10.0 -n HelloDeltaECS
-cd HelloDeltaECS
-dotnet add package DeltaECS --version 0.0.32
-dotnet add package DeltaECS.Generators --version 0.0.32
+```xml
+<ItemGroup>
+  <PackageReference Include="DeltaECS" Version="0.0.32" />
+  <PackageReference Include="DeltaECS.Generators" Version="0.0.32" />
+</ItemGroup>
 ```
 
-The runtime stores entities and components. The generator adds the typed query and `ForEach` APIs to your project at build time.
+## 2. Define your components
 
-## 2. Replace `Program.cs`
+Put these types in `Components.cs`:
+
+```csharp
+public struct Position
+{
+    public float X;
+    public float Y;
+}
+
+public struct Velocity
+{
+    public float X;
+    public float Y;
+}
+```
+
+## 3. Create a world and register the components
+
+Start `Program.cs` with:
 
 ```csharp
 using System;
 using Delta.ECS;
 
-var layouts = new ComponentLayoutRegistry();
-layouts.Register<Counter>(new SchemaId(1));
-using var world = new World(layouts);
+using var world = new World();
 
-Entity counter = world.Create<Counter>();
-Query counters = world.WhereAll<Counter>();
-
-world.ForEach(in counters,
-    static (ref Counter value) => value.Count++);
-
-Console.WriteLine(world.Get<Counter>(counter).Count); // 1
-
-public struct Counter
-{
-    public int Count;
-}
+ComponentId positionId = world.Layouts.Register<Position>(new SchemaId(1));
+_ = world.Layouts.Register<Velocity>(new SchemaId(2));
 ```
 
-`Register` makes the component available to this world. `Create<Counter>()` adds it with its default value. `WhereAll<Counter>()` selects entities that have it, and `ref Counter` lets the callback update the stored value.
+## 4. Create an entity and add its components
 
-Use a unique, stable `SchemaId` for each registered component layout in your application.
+Continue in `Program.cs`:
 
-## Where to go next
+```csharp
+Entity entity = world.Create(positionId);
+world.Set(entity, new Position { X = 1f, Y = 2f });
+world.Add(entity, new Velocity { X = 0.5f, Y = -1f });
+```
 
-- [Queries and tags](Queries-and-tags)
-- [Iteration, context and functors](Iteration)
-- [Structural operations](Structural-operations)
-- [Complete API grammar](API-grammar)
+## 5. Create a query and process its entities
+
+Continue in `Program.cs`:
+
+```csharp
+Query query = world.WhereAll<Position, Velocity>();
+
+world.ForEach(
+    in query,
+    static (ref Position position, in Velocity velocity) =>
+    {
+        position.X += velocity.X;
+        position.Y += velocity.Y;
+    });
+
+Position result = world.Get<Position>(entity);
+Console.WriteLine($"{result.X}, {result.Y}");
+```
