@@ -39,8 +39,8 @@ using Delta.ECS;
 
 using var world = new World();
 
-ComponentId positionId = world.Layouts.Register<Position>(new SchemaId(1));
-_ = world.Layouts.Register<Velocity>(new SchemaId(2));
+world.Layouts.Register<Position>(new SchemaId(1));
+world.Layouts.Register<Velocity>(new SchemaId(2));
 ```
 
 ## 4. Create an entity and add its components
@@ -48,9 +48,9 @@ _ = world.Layouts.Register<Velocity>(new SchemaId(2));
 Continue in `Program.cs`:
 
 ```csharp
-Entity entity = world.Create(positionId);
-world.Set(entity, new Position { X = 1f, Y = 2f });
-world.Add(entity, new Velocity { X = 0.5f, Y = -1f });
+Entity entity = world.Create(
+    new Position { X = 1f, Y = 2f }
+    new Velocity { X = 0.5f, Y = -1f });
 ```
 
 ## 5. Create a query and process its entities
@@ -62,7 +62,7 @@ Query query = world.WhereAll<Position, Velocity>();
 
 world.ForEach(
     in query,
-    static (ref Position position, in Velocity velocity) =>
+    static (ref Position position, ref readonly Velocity velocity) =>
     {
         position.X += velocity.X;
         position.Y += velocity.Y;
