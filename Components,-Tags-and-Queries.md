@@ -5,7 +5,7 @@ Queries select entities by the components and tags they have. The typed query me
 ## Register components
 
 You can register components like this:
-```javascript
+```csharp
 var layouts = new ComponentLayoutRegistry();
 
 layouts.Register<Position>(new SchemaId(1));
@@ -22,7 +22,7 @@ using var world = new World(layouts);
 ## Create and modify a query
 
 Start with a query, then add filters to it. Each call returns a new `Query`; you can continue modifying it with either generic or `ComponentId` forms.
-```java
+```csharp
 Query humans = world.WhereAll<Position, Health, Human>();
 
 Query survivingHumans = humans
@@ -37,7 +37,7 @@ Query armedSurvivors = survivingHumans
 ## Use long component lists
 
 You can add as many components to a filter as you need. For example, if these types are registered in the world:
-```
+```csharp
 Query detailedQuery = world.WhereAll<
     Position, Rotation, Scale, Velocity, AngularVelocity,
     Health, Mana, Team, Human, Visible, Selected, NetworkId>();
@@ -46,7 +46,7 @@ Query detailedQuery = world.WhereAll<
 ## Filter by `ComponentId`
 
 A `ComponentId` lets you select a specific registration. This is useful when one CLR type is registered more than once—for example, to represent separate `float` values such as health, mana, damage, and stamina:
-```java
+```csharp
 ComponentId positionId = layouts.Register<Position>(new SchemaId(1));
 ComponentId healthId = layouts.Register<float>(new SchemaId(20));
 ComponentId manaId = layouts.Register<float>(new SchemaId(21));
@@ -67,7 +67,7 @@ ComponentId berserkId = layouts.Register<Berserk>(new SchemaId(7));
 ```
 
 The query methods accept `ComponentId` values directly:
-```
+```csharp
 Query selectedById = world
     .WhereAll(positionId, healthId)
     .WhereNone(deadId, escapedId)
@@ -75,7 +75,7 @@ Query selectedById = world
 ```
 
 You can also mix ID-based and generic filters while extending the same query:
-```
+```csharp
 Query mixed = world
     .WhereAll(positionId, healthId)
     .WhereNone<Dead, Escaped>()
@@ -83,7 +83,7 @@ Query mixed = world
 ```
 
 The ID-based API also supports long query filters, just like the generic API:
-```
+```csharp
 Query detailedById = world
     .WhereAll(
         healthId, manaId, damageId, staminaId, armorId, shieldId,
@@ -95,7 +95,7 @@ Query detailedById = world
 ## Tags
 
 An empty non-primitive struct is automatically treated as a data-less tag when registered:
-```swift
+```csharp
 public struct Position
 {
     public float X;
