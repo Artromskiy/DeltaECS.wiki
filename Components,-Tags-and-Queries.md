@@ -21,7 +21,7 @@ using var world = new World(layouts);
 
 ## Create and modify a query
 
-Start with a query, then add filters to it. Each call returns a new `Query`; you can continue modifying it with either generic or `ComponentId` forms.
+Start with a query, then add filters to it. Each call returns a new `Query`:
 ```csharp
 Query humans = world.WhereAll<Position, Health, Human>();
 
