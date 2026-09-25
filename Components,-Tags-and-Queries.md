@@ -1,111 +1,118 @@
 # Components, Tags and Queries
 
-Register component types with a world, then build queries to select entities by the registrations they have or do not have.
+Queries select entities by the components and tags they have. The typed query methods require the `DeltaECS.Generators` package.
 
 ## Register components
 
-Define the component types used by the example:
+You can register components like this:
+```javascript
+var layouts = new ComponentLayoutRegistry();
 
-```csharp
-public struct Position { public float X; public float Y; }
-public struct Health { public float Value; }
-public struct Dead { }
-public struct Armed { }
-public struct Berserk { }
-public struct Visible { }
+layouts.Register<Position>(new SchemaId(1));
+layouts.Register<Health>(new SchemaId(2));
+layouts.Register<Human>(new SchemaId(3));
+layouts.Register<Dead>(new SchemaId(4));
+layouts.Register<Escaped>(new SchemaId(5));
+layouts.Register<Armed>(new SchemaId(6));
+layouts.Register<Berserk>(new SchemaId(7));
+
+using var world = new World(layouts);
 ```
 
-Register them with the world:
+## Create and modify a query
 
-```csharp
-using var world = new World();
+Start with a query, then add filters to it. Each call returns a new `Query`; you can continue modifying it with either generic or `ComponentId` forms.
+```java
+Query humans = world.WhereAll<Position, Health, Human>();
 
-world.Layouts.Register<Position>(new SchemaId(1));
-world.Layouts.Register<Health>(new SchemaId(2));
-world.Layouts.Register<Dead>(new SchemaId(3));
-world.Layouts.Register<Armed>(new SchemaId(4));
-world.Layouts.Register<Berserk>(new SchemaId(5));
-world.Layouts.Register<Visible>(new SchemaId(6));
-```
+Query survivingHumans = humans
+    .WhereNone<Dead, Escaped>();
 
-## Build and chain queries
-
-Use `WhereAll` for components an entity must have, `WhereNone` for components it must not have, and `WhereAny` for a group where at least one component must be present:
-
-```csharp
-Query combatants = world
-    .WhereAll<Position, Health>()
-    .WhereNone<Dead>()
+Query armedSurvivors = survivingHumans
     .WhereAny<Armed, Berserk>();
 ```
 
-Each call returns a new `Query`, so you can continue a chain from the world or from an existing query. For example:
+`WhereAll` requires every listed component. `WhereNone` excludes entities with any listed component. `WhereAny` requires at least one component from the combined `Any` filter.
 
-```csharp
-Query visibleCombatants = combatants.WhereAll<Visible>();
+## Use long component lists
+
+You can add as many components to a filter as you need. For example, if these types are registered in the world:
 ```
-
-Once your project registers the component types it uses, a filter can include as many component types as needed:
-
-```csharp
-Query detailed = world.WhereAll<
+Query detailedQuery = world.WhereAll<
     Position, Rotation, Scale, Velocity, AngularVelocity,
     Health, Mana, Team, Human, Visible, Selected, NetworkId>();
 ```
 
-## Select registrations with ComponentId
+## Filter by `ComponentId`
 
-A CLR type can be registered more than once. This is useful when several values share the same storage type but represent different data. Keep the returned `ComponentId` to select each registration:
-
-```csharp
-ComponentId healthId = world.Layouts.Register<float>(new SchemaId(101));
-ComponentId manaId = world.Layouts.Register<float>(new SchemaId(102));
-ComponentId damageId = world.Layouts.Register<float>(new SchemaId(103));
-ComponentId staminaId = world.Layouts.Register<float>(new SchemaId(104));
-ComponentId armorId = world.Layouts.Register<float>(new SchemaId(105));
-ComponentId shieldId = world.Layouts.Register<float>(new SchemaId(106));
-ComponentId speedId = world.Layouts.Register<float>(new SchemaId(107));
-ComponentId accelerationId = world.Layouts.Register<float>(new SchemaId(108));
-ComponentId rangeId = world.Layouts.Register<float>(new SchemaId(109));
-ComponentId massId = world.Layouts.Register<float>(new SchemaId(110));
-ComponentId energyId = world.Layouts.Register<float>(new SchemaId(111));
-ComponentId regenerationId = world.Layouts.Register<float>(new SchemaId(112));
+A `ComponentId` lets you select a specific registration. This is useful when one CLR type is registered more than once—for example, to represent separate `float` values such as health, mana, damage, and stamina:
+```java
+ComponentId positionId = layouts.Register<Position>(new SchemaId(1));
+ComponentId healthId = layouts.Register<float>(new SchemaId(20));
+ComponentId manaId = layouts.Register<float>(new SchemaId(21));
+ComponentId damageId = layouts.Register<float>(new SchemaId(22));
+ComponentId staminaId = layouts.Register<float>(new SchemaId(23));
+ComponentId armorId = layouts.Register<float>(new SchemaId(24));
+ComponentId shieldId = layouts.Register<float>(new SchemaId(25));
+ComponentId speedId = layouts.Register<float>(new SchemaId(26));
+ComponentId accelerationId = layouts.Register<float>(new SchemaId(27));
+ComponentId rangeId = layouts.Register<float>(new SchemaId(28));
+ComponentId massId = layouts.Register<float>(new SchemaId(29));
+ComponentId energyId = layouts.Register<float>(new SchemaId(30));
+ComponentId regenerationId = layouts.Register<float>(new SchemaId(31));
+ComponentId deadId = layouts.Register<Dead>(new SchemaId(4));
+ComponentId escapedId = layouts.Register<Escaped>(new SchemaId(5));
+ComponentId armedId = layouts.Register<Armed>(new SchemaId(6));
+ComponentId berserkId = layouts.Register<Berserk>(new SchemaId(7));
 ```
 
-Pass IDs to the same query methods when you need to target specific registrations. Generic and `ComponentId` forms can be mixed in one chain:
-
-```csharp
+The query methods accept `ComponentId` values directly:
+```
 Query selectedById = world
-    .WhereAll(healthId, manaId)
-    .WhereNone<Dead>()
-    .WhereAny<Armed, Berserk>();
+    .WhereAll(positionId, healthId)
+    .WhereNone(deadId, escapedId)
+    .WhereAny(armedId, berserkId);
 ```
 
-ID filters also support long lists:
+You can also mix ID-based and generic filters while extending the same query:
+```
+Query mixed = world
+    .WhereAll(positionId, healthId)
+    .WhereNone<Dead, Escaped>()
+    .WhereAny(armedId, berserkId);
+```
 
-```csharp
-Query detailedById = world.WhereAll(
-    healthId, manaId, damageId, staminaId, armorId, shieldId,
-    speedId, accelerationId, rangeId, massId, energyId, regenerationId);
+The ID-based API also supports long query filters, just like the generic API:
+```
+Query detailedById = world
+    .WhereAll(
+        healthId, manaId, damageId, staminaId, armorId, shieldId,
+        speedId, accelerationId, rangeId, massId, energyId, regenerationId)
+    .WhereNone(deadId, escapedId)
+    .WhereAny(armedId, berserkId);
 ```
 
 ## Tags
 
-An empty, non-primitive struct is automatically treated as a tag when registered. Tags have no component data; they represent whether an entity belongs to a category. Use the same generic API to add, check, remove, and filter by a tag:
-
-```csharp
-Entity entity = world.Create();
-world.Add(entity, new Position { X = 10f, Y = 4f }, new Health { Value = 0f });
-
-world.Add<Dead>(entity);
-if (world.Has<Dead>(entity))
+An empty non-primitive struct is automatically treated as a data-less tag when registered:
+```swift
+public struct Position
 {
-    world.Remove<Dead>(entity);
+    public float X;
 }
 
-Query living = world
+public struct Dead { }
+
+layouts.Register<Position>(new SchemaId(1));
+layouts.Register<Dead>(new SchemaId(4));
+
+Entity entity = world.Create<Position>();
+world.Add<Dead>(entity);
+
+bool isDead = world.Has<Dead>(entity);
+Query alivePositions = world
     .WhereAll<Position>()
     .WhereNone<Dead>();
 ```
 
-Tag filtering is as fast as filtering by ordinary components. Adding or removing a tag can be orders of magnitude faster than changing a data component because it does not move component data between archetypes.
+Tag filtering is as fast as filtering by regular components. Adding or removing a tag can be orders of magnitude faster than changing data components because it does not move component data between archetypes.
