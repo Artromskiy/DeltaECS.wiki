@@ -1,141 +1,147 @@
-# Create, Add, Remove, and Destroy
+# Create, Add, Remove, Destroy
 
-Structural mutations change the component registrations an entity owns. `Create` chooses the initial component set, `Add` and `Remove` change it, and `Destroy` removes the entity from the world.
+An arena round changes an entity's component set as the unit is recruited, equipped, knocked out, or removed from play. Choose the operation based on whether you are creating a new entity, changing its composition, or ending its lifetime.
 
-## Create entities
+The examples continue with the ID-based world from the previous page. Its registrations include the component IDs used below; complete all registration before creating the arena entities.
 
-`Create<T...>` creates one entity with the specified components, initialized to their default values. Its batch forms create a requested number of entities, optionally storing their handles in a `Span<Entity>`.
+## Create a recruited unit
+
+Use Create<T...> when the initial component set is known. This version gives the new recruit concrete starting values:
+
 ```csharp
-Entity player = world.Create<Position, Health>();
+Entity goblin = world.Create<Position, Health>(
+    positionId,
+    healthId,
+    new Position { X = 12f, Y = 5f },
+    new Health { Value = 80f });
 
-Span<Entity> enemies = stackalloc Entity[128];
-int createdWithHandles = world.Create<Position, Health>(enemies.Length, enemies);
-
-int createdWithoutHandles = world.Create<Enemy, Position>(128);
+world.Add<Goblin>(goblin);
+world.Add<Recruitable>(goblin);
 ```
 
-You can also select registrations with `ComponentId`. For example, separate registrations of `float` can represent health and stamina:
-```csharp
-ComponentId healthId = layouts.Register<float>(new SchemaId(20));
-ComponentId staminaId = layouts.Register<float>(new SchemaId(21));
+If default component values are correct, use Create<Position, Health>(). For a batch of recruits, pass an output span only when the handles will be needed later:
 
-Entity defaultStats = world.Create(healthId, staminaId);
-Entity initializedHealth = world.Create<float>(healthId, 100f);
-Entity initializedStats = world.Create<float, float>(
-    healthId, staminaId,
-    100f, 75f);
+```csharp
+Span<Entity> recruits = stackalloc Entity[3];
+
+int created = world.Create<Position, Health>(
+    positionId,
+    healthId,
+    recruits.Length,
+    recruits);
 ```
 
-The multi-component value form creates one entity. The positions of the `ComponentId` arguments and values correspond to the component type arguments.
+Without an output span, world.Create<Position, Health>(count) creates the entities and returns the number created; their handles are not retained. A span or array output is useful when the same specific recruits will be equipped or added to a squad list.
 
-## Add components
+## Add or initialize components
 
-For one entity, pass component values directly. The generated multi-value overload adds several components in one call.
+When a chest pick adds new equipment, use Add with values. One call can add a set of components and initialize them together:
+
 ```csharp
-Entity mover = world.Create<Position>();
-
-world.Add<Velocity, Health>(
-    mover,
-    new Velocity { X = 1f, Y = 0f },
-    new Health { Value = 100f });
+bool equipped = world.Add(
+    goblin,
+    new Weapon { Damage = 12 },
+    new AttackCooldown { Seconds = 0.8f });
 ```
 
-To initialize specific registrations, pass their `ComponentId` values before the component values:
+The generated API also accepts an explicit type list and registration IDs. Use this when the CLR type alone does not identify the intended registration:
+
 ```csharp
-Entity agent = world.Create<Position>();
-world.Add<float, float>(agent, healthId, staminaId, 100f, 60f);
+int initializedResources = world.Add<float, float>(
+    recruits[..created],
+    healthValueId,
+    staminaValueId,
+    80f,
+    35f);
 ```
 
-You can also add components to an entity span or array. The same forms accept a `ReadOnlySpan<Entity>` or an `Entity[]`. When passing values, each entity receives the values for components it does not already have; existing components are left unchanged.
+For multiple entities selected by a query, use the query overload when the new components have default values:
+
 ```csharp
-Span<Entity> candidates = stackalloc Entity[128];
-world.Create<Position>(candidates.Length, candidates);
+Query recruited = world
+    .WhereAll<Recruitable, Position>()
+    .WhereNone<KnockedOut>();
 
-int addedWithValues = world.Add<Velocity, Health>(
-    candidates,
-    new Velocity { X = 1f, Y = 0f },
-    new Health { Value = 100f });
-
-Span<Entity> candidatesById = stackalloc Entity[128];
-world.Create<Position>(candidatesById.Length, candidatesById);
-
-int addedWithValuesById = world.Add<float, float>(
-    candidatesById,
-    healthId, staminaId,
-    100f, 60f);
+int markedForCombat = world.Add<Armed>(in recruited);
 ```
 
-To add components to every entity matching a query, use the query overload:
-```csharp
-Query moving = world.WhereAll<Position, Velocity>();
+Add behaves like TryAdd for each requested registration: existing components are left unchanged, while missing registrations are added. A single-entity call returns true when its composition changes; batch and query calls return the number of entities changed.
 
-int addedByType = world.Add<Stamina>(in moving);
-int addedById = world.Add<float>(in moving, staminaId);
+## Remove a component or tag
+
+Removing Recruitable records that the unit has joined the squad, while leaving the entity itself alive:
+
+```csharp
+bool joinedSquad = world.Remove<Recruitable>(goblin);
 ```
 
-Choose the typed or ID-based form according to how the component is registered.
+You can remove a component from an entity list or query as well:
 
-## Remove components
-
-Remove a component from one entity, an entity span or array, or every entity matching a query.
 ```csharp
-bool removedFromEntity = world.Remove<Velocity>(mover);
-int removedFromList = world.Remove<Health>(enemies);
+int unequipped = world.Remove<Weapon>(recruits[..created]);
 
-Query exhausted = world.WhereAll<Position, Stamina>();
-int removedFromQuery = world.Remove<Stamina>(in exhausted);
+ReadOnlySpan<ComponentId> resourceIds =
+    stackalloc ComponentId[] { healthValueId, staminaValueId };
+Query exhausted = world.WhereAll(resourceIds);
+int removedStamina = world.Remove<float>(in exhausted, staminaValueId);
+
+world.Add<SpeedBoost>(recruits[..created]);
+Query expiredBoosts = world
+    .WhereAll<Position, SpeedBoost>()
+    .WhereNone<KnockedOut>();
+
+int removedBoosts = world.Remove<SpeedBoost>(in expiredBoosts);
 ```
 
-For a specific registration, pass its `ComponentId`:
+The ID overload removes the selected stamina registration while leaving the health registration intact. Remove changes the component set only; the entity stays in the world and can still match other queries.
+
+## Use a value predicate when a query filter is not enough
+
+Queries filter on component and tag presence. When the rule depends on a value, use the Where pipeline and choose a structural terminal:
+
 ```csharp
-int removedByIdFromList = world.Remove<float>(enemies, staminaId);
-int removedByIdFromQuery = world.Remove<float>(in exhausted, staminaId);
+Query unitsWithHealth = world.WhereAll<Position, Health>();
+
+// The combat pass has reduced this recruit's health to zero.
+world.GetRef<Health>(goblin, healthId).Value = 0f;
+
+int newlyKnockedOut = world
+    .Where(
+        in unitsWithHealth,
+        static (in Health health) => health.Value <= 0f)
+    .Add<KnockedOut>();
 ```
 
-## Destroy entities
+This marks only units whose health reached zero. Avoid calling Add, Remove, or Destroy directly from an active ForEach callback; the Where terminal performs the selected operation as part of the pipeline.
 
-`Destroy` accepts one entity, an entity span or array, or a query.
+## Destroy an entity
+
+Destroy ends the entity's lifetime. Use it when a defeated unit should disappear from the world, rather than merely lose a tag or component:
+
 ```csharp
-bool destroyedOne = world.Destroy(mover);
-int destroyedFromList = world.Destroy(enemies);
+bool destroyedOne = world.Destroy(goblin);
 
-Query abandoned = world.WhereAll<Abandoned>();
-int destroyedFromQuery = world.Destroy(in abandoned);
+Query defeated = world
+    .WhereAll<KnockedOut>()
+    .WhereNone<Recruitable>();
+
+int destroyedFromQuery = world.Destroy(in defeated);
+int destroyedFromList = world.Destroy(recruits[..created]);
 ```
 
-Single-entity operations return `bool`. Operations on an entity span, array, or query return the number of entities changed.
+Single-entity operations return bool. Operations on a span, array, or query return the number of entities changed.
 
-## Reuse one CLR type for different registrations
+## Apply one batch transition for a component set
 
-A `ComponentId` distinguishes registrations even when they share the same CLR type. For example, one empty marker type can represent different roles:
+For a squad batch, prefer one multi-component Add over a sequence of separate batch calls. The generated call applies the requested set together instead of repeating the structural operation for each component:
+
 ```csharp
-public struct Marker { }
-
-ComponentId playerMarkerId = layouts.Register<Marker>(new SchemaId(40));
-ComponentId bossMarkerId = layouts.Register<Marker>(new SchemaId(41));
-
-Entity player = world.Create(playerMarkerId);
-world.Add<Marker>(player, bossMarkerId);
-
-bool hasBossMarker = world.Has<Marker>(player, bossMarkerId);
-world.Remove<Marker>(player, bossMarkerId);
-
-Query bosses = world.WhereAll(bossMarkerId);
-int removedBossMarkers = world.Remove<Marker>(in bosses, bossMarkerId);
+int upgrades = world.Add<Armor, Weapon>(
+    recruits[..created],
+    new Armor { Value = 5 },
+    new Weapon { Damage = 18 });
 ```
 
-The entity can own both registrations of `Marker`; each operation selects the intended one by its ID.
+The same pattern works with positional ComponentId selectors when several registrations share one CLR type. See [Components, Tags and Queries](Components,-Tags-and-Queries) for how to choose between typed and ID-based selection.
 
-## Batch additions
-
-When adding several components to many entities, use one variadic call instead of a separate batch operation for each component. The generated typed form and the `ComponentId` form apply the component set together and are much faster than sequential batch additions. Both forms can initialize the added components with values, as shown above.
-```csharp
-int addedByType = world.Add<Armor, Shield>(in candidates);
-
-ReadOnlySpan<ComponentId> additions =
-    stackalloc ComponentId[] { armorId, shieldId };
-
-int addedById = world.Add(in candidates, additions);
-```
-
-Use the typed or ID-based form according to how those registrations are represented.
+Next: [Entity Component Iteration](Entity-Component-Iteration) shows how combat and movement passes read or update the component data on these entities.
