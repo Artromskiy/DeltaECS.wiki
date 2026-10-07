@@ -60,8 +60,6 @@ Create and initialize the two data components, then give the entity its race tag
 
 ```csharp
 Entity scout = world.Create<Position, Velocity>(
-    positionId,
-    velocityId,
     new Position { X = 4f, Y = 2f },
     new Velocity { X = 0.5f, Y = -1f });
 
