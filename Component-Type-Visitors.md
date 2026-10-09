@@ -54,42 +54,6 @@ For example, an `IStructVisitor` implements `Visit<TComponent>` with `where TCom
 
 Every registration route also supports `IUnconstrainedVisitor`, so it is the right contract when the visitor must process a mixed list without filtering by registration shape.
 
-## Visit types through an interface
-
-Bind an interface route for each concrete component CLR type that should be visited through that interface. The binding applies to every schema registration of that CLR type, including registrations made before the binding:
-
-```csharp
-var layouts = new ComponentLayoutRegistry();
-layouts.BindInterface<Position, IMovable>();
-
-ComponentId positionId = layouts.Register<Position>(new SchemaId(10));
-ComponentId reservePositionId = layouts.Register<Position>(new SchemaId(11));
-var visitor = new MovableVisitor();
-
-layouts.TryVisit(positionId, visitor);
-layouts.TryVisit(reservePositionId, visitor);
-
-public sealed class MovableVisitor : IComponentVisitor<IMovable>
-{
-    public RuntimeTypeHandle ConstraintType => typeof(IMovable).TypeHandle;
-
-    public void Visit<TComponent>(ComponentId componentId) where TComponent : IMovable
-    {
-        Console.WriteLine($"{componentId.Value}: {typeof(TComponent).Name}");
-    }
-}
-
-public interface IMovable { }
-
-public struct Position : IMovable
-{
-    public float X;
-    public float Y;
-}
-```
-
-`IComponentVisitor<TConstraint>` accepts any registered shape that implements the selected constraint. Its `ConstraintType` must match `TConstraint`; otherwise that interface route is not selected. `TryVisit` may still succeed through another compatible visitor contract implemented by the same object. Bind every component CLR type separately: if `Velocity` also implements `IMovable`, add `layouts.BindInterface<Velocity, IMovable>()`. One binding covers all registrations of `Velocity`.
-
 ## Use an interface visitor for configurable damage targets
 
 Suppose weapon data selects a damage component by `ComponentId`. Enemies may use `EnemyHealth`, while destructible props use `BuildingDurability`; both support the same gameplay operation. The game does not know the component's CLR type when it reads the weapon configuration, so it builds typed handlers once during startup:
@@ -199,6 +163,8 @@ public sealed class DamageHandlerRegistry
 
 At hit time, gameplay calls `damageHandlers.TryApply(world, target, weapon.DamageComponentId, weapon.Damage)`. The handler first checks that the target owns the selected component, then updates it through a typed reference. Thus a weapon configuration can select between health, shield, or durability without a switch over component types in the hit system. `DamageHandlerRegistry` is application code; the ECS visitor API is used to create its per-component handlers.
 
+`IComponentVisitor<TConstraint>` accepts registered types that implement the selected constraint. Its `ConstraintType` must match `TConstraint`; bind each concrete component type with `BindInterface<TComponent, TConstraint>`. One binding covers every schema registration of that CLR type. `TryVisit` may also succeed through another compatible visitor contract implemented by the same object.
+
 Use a shape-specific interface visitor when both the interface and CLR constraint matter. The available contracts are `IStructVisitor<TConstraint>`, `IUnmanagedVisitor<TConstraint>`, `IClassVisitor<TConstraint>`, `INewVisitor<TConstraint>`, and `IClassNewVisitor<TConstraint>`. For example, `IStructVisitor<IDamageable>` receives only struct components implementing `IDamageable`.
 
 Interface routes are explicit and use closed generic calls. They do not require the consumer source generator; the generator is needed for generated iteration and other generated API forms, not for `BindInterface` or `TryVisit`.
@@ -208,16 +174,16 @@ Interface routes are explicit and use closed generic calls. They do not require 
 After binding the component CLR types as above, derive from `GeneralComponentTypeVisitor<TConstraint>` when one visitor should handle multiple registration shapes through virtual hooks. Override only the hooks the application needs; an unoverridden hook is a no-op:
 
 ```csharp
-public sealed class MovableShapeVisitor : GeneralComponentTypeVisitor<IMovable>
+public sealed class DamageableShapeVisitor : GeneralComponentTypeVisitor<IDamageable>
 {
     protected override void VisitUnmanaged<TComponent>(ComponentId componentId)
     {
-        // TComponent is unmanaged and implements IMovable.
+        // TComponent is unmanaged and implements IDamageable.
     }
 
     protected override void VisitClass<TComponent>(ComponentId componentId)
     {
-        // TComponent is a class and implements IMovable.
+        // TComponent is a class and implements IDamageable.
     }
 }
 ```
