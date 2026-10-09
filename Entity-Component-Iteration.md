@@ -8,7 +8,7 @@ A movement pass needs velocity, acceleration, and speed scale. It should skip un
 
 ```csharp
 Query movingUnits = world
-    .WhereAll<Velocity, Acceleration, SpeedScale>()
+    .WhereAll<Position, Velocity, Acceleration, SpeedScale>()
     .WhereNone<KnockedOut, Defeated>();
 ```
 
@@ -80,12 +80,11 @@ world.ForEach(in healthChecks, ref counter).Invoke(ref counter);
 int wounded = counter.Count;
 ```
 
-With the concrete generated operation and struct functor types, the callback
-uses a constrained generic call that the JIT can inline. The hot loop avoids
-delegate invocation, boxing, and virtual dispatch, making this a very fast form
-for iteration. Passing the functor by ref lets its state changes remain visible
-after the pass. For fixed component types, it is the simplest explicit
-callback object.
+A struct functor uses a constrained generic call that the JIT can inline. The hot
+loop avoids delegate invocation, boxing, and virtual dispatch, making this a
+very fast form for iteration. Passing the functor by ref lets its state changes
+remain visible after the pass. For fixed component types, it is the simplest
+explicit callback object.
 
 ## Include the entity when game logic needs its handle
 
@@ -190,8 +189,8 @@ var historyLayouts = new ComponentLayoutRegistry();
 ComponentId healthId = historyLayouts.Register<Health>(new SchemaId(70));
 ComponentId historyId = historyLayouts.Register(
     typeof(StatHistory<>),
-    new SchemaId(71),
-    healthId);
+    healthId,
+    new SchemaId(71));
 
 using var historyWorld = new World(historyLayouts);
 
@@ -239,4 +238,4 @@ This API closes generic types at runtime. NativeAOT cannot currently guarantee c
 
 For the full generated shapes and argument order, see the [API grammar](https://github.com/Artromskiy/DeltaECS/blob/main/docs/API-GRAMMAR.md).
 
-Previous: [Create, Add, Remove, Destroy](Create,-Add,-Remove,-Destroy) explains how entities enter and leave the groups processed by these passes.
+Previous: [Create, Add, Remove, Destroy](Create,-Add,-Remove,-Destroy) · Next: [Caching Operations](Caching-Operations)

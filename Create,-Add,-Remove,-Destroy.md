@@ -143,4 +143,4 @@ int upgrades = world.Add<Armor, Weapon>(
 
 The same pattern works with positional ComponentId selectors when several registrations share one CLR type. See [Components, Tags and Queries](Components,-Tags-and-Queries) for how to choose between typed and ID-based selection.
 
-Next: [Entity Component Iteration](Entity-Component-Iteration) shows how combat and movement passes read or update the component data on these entities.
+Previous: [Components, Tags and Queries](Components,-Tags-and-Queries) · Next: [Entity Component Iteration](Entity-Component-Iteration)

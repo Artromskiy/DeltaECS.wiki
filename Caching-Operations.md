@@ -4,7 +4,7 @@ Iteration and generated query terminals return deferred operations. Building an 
 
 ## Build once, run on every update
 
-An operation can be stored through `IOperation` when a system needs a simple field whose concrete generated type is not part of its own API:
+A system can store an operation through `IOperation`:
 
 ```csharp
 using System;
@@ -31,9 +31,9 @@ public sealed class MovementSystem
 }
 ```
 
-The operation is created in the system constructor and invoked from `Update`. Storing a value-type operation in an `IOperation` field boxes it once when assigned; later calls reuse that stored instance. This is convenient when the system does not need to expose its generated operation type.
+The operation is created in the system constructor and invoked from `Update`. Storing a value-type operation in an `IOperation` field boxes it once when assigned; later calls reuse that stored instance.
 
-If a generic system can retain the inferred operation type, it can keep the struct directly and invoke it through a generic constraint:
+A generic system can keep the operation as a struct and invoke it through a generic constraint:
 
 ```csharp
 public static class TypedOperationExample
@@ -57,7 +57,7 @@ public static class TypedOperationExample
 }
 ```
 
-The generic call keeps the concrete struct type and does not box it. A plain local inferred with `var` keeps that type, but a non-generic class cannot declare a `var` field; use `IOperation` for a convenient heterogeneous field or make the owner generic over the operation type.
+The generic call keeps the operation as a struct, without boxing. A local inferred with `var` also keeps its struct type. For a field in a non-generic class, use `IOperation` (which boxes once when assigned) or make the class generic.
 
 ## Choose where mutable state lives
 
@@ -88,4 +88,4 @@ The operation does not rerun its builder or recreate the query expression on eve
 
 For an open generic functor selected by `ComponentId`, the closed executor is resolved and cached on its first invocation; subsequent invocations reuse it. This is a separate cache from the operation itself.
 
-Continue with [Entity Component Iteration](Entity-Component-Iteration) for callback, functor, context, entity-aware, and parallel forms.
+Previous: [Entity Component Iteration](Entity-Component-Iteration) · Next: [Component Type Visitors](Component-Type-Visitors)

@@ -87,4 +87,4 @@ Console.WriteLine($"{result.X}, {result.Y}");
 
 This is the basic loop used throughout the wiki: register the data shape, create entities with that shape, select the intended group, then run a focused pass over it.
 
-Next: [Components, Tags and Queries](Components,-Tags-and-Queries) explains how to select larger groups and when to use tags or `ComponentId`.
+Previous: [Home](Home) · Next: [Components, Tags and Queries](Components,-Tags-and-Queries)

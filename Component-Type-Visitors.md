@@ -116,3 +116,5 @@ public sealed class MovableShapeVisitor : GeneralComponentTypeVisitor<IMovable>
 The hooks correspond to the route selected during registration: `Visit<T>` for an unconstrained route, `VisitUnmanaged<T>`, `VisitStruct<T>`, `VisitClass<T>`, `VisitConstructible<T>`, and `VisitClassConstructible<T>`. For example, override `VisitClassConstructible<T>` to handle a `class, new()` route. The base class exposes one hook per route, so the constraints remain visible in the base API without adding marker arguments to overrides.
 
 The visitor APIs are runtime APIs and do not depend on generated iteration overloads. For iteration forms that visit every matching entity, see [Entity Component Iteration](Entity-Component-Iteration); for the complete call grammar, see the [API grammar](https://github.com/Artromskiy/DeltaECS/blob/main/docs/API-GRAMMAR.md).
+
+Previous: [Caching Operations](Caching-Operations) · Next: [Home](Home)

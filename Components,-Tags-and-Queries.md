@@ -196,4 +196,4 @@ Query activeScouts = typedWorld
 
 A tag is a good fit for “is a goblin,” “is recruited,” or “is knocked out.” Use a data component when the system needs a value, such as Health.Value, a timer, or the unit's current target. Tag filters work in the same query builder as data components, and adding or removing a tag does not move the entity's component data rows.
 
-Continue with [Create, Add, Remove, Destroy](Create,-Add,-Remove,-Destroy) to see when those memberships change. To return to setup, see [Quick start](Quick-start).
+Previous: [Quick start](Quick-start) · Next: [Create, Add, Remove, Destroy](Create,-Add,-Remove,-Destroy)
