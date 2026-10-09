@@ -1,6 +1,6 @@
 # Entity Component Iteration
 
-Each arena pass has one job: move units, choose targets, apply damage, or update a squad-specific value. A Query selects the entities needed for that job; ForEach exposes only the rows the callback will use. These examples continue with the types and registrations from Components, Tags and Queries. The typed examples use `typedWorld`; examples with `ComponentId` use the `world` created from `idLayouts`. Add `using System;` and `using Delta.ECS;` at the top of the source file.
+Each arena pass has one job: move units, choose targets, apply damage, or update a squad-specific value. A Query selects the entities needed for that job; ForEach exposes only the rows the callback will use. Iteration and predicate terminals build reusable operations, so the examples call `Invoke()` to execute them. These examples continue with the types and registrations from Components, Tags and Queries. The typed examples use `typedWorld`; examples with `ComponentId` use the `world` created from `idLayouts`. Add `using System;` and `using Delta.ECS;` at the top of the source file.
 
 ## Start with the entities that can move
 
@@ -30,7 +30,7 @@ world.ForEach(
         {
             velocity.X = MathF.Abs(velocity.X);
         }
-    });
+    }).Invoke();
 ```
 
 ref lets the callback update that component. in and ref readonly are read-only references; a parameter passed by value is a local copy. ref readonly lambda parameters require C# 12; use in for C# 9 projects. A static callback makes it clear that the pass does not capture hidden state.
@@ -56,7 +56,7 @@ world.ForEach(
         position.X += velocity.X * context.DeltaTime;
         position.Y += velocity.Y * context.DeltaTime;
         context.Moved++;
-    });
+    }).Invoke(ref frame);
 ```
 
 This keeps the callback static while allowing the caller to inspect frame.Moved after the pass.
@@ -82,7 +82,7 @@ public struct CountWounded : IForEach
 Query healthChecks = world.WhereAll<Health>().WhereNone<Defeated>();
 var counter = new CountWounded();
 
-world.ForEach(in healthChecks, ref counter);
+world.ForEach(in healthChecks, ref counter).Invoke(ref counter);
 int wounded = counter.Count;
 ```
 
@@ -90,21 +90,21 @@ The caller passes the functor by ref, so changes to its fields are visible after
 
 ## Include the entity when game logic needs its handle
 
-ForEachEntity adds the entity handle before the component parameters. Use it when the result identifies one unit—for example, the weakest target for a squad:
+ForEachEntity passes a borrowed `EntityRef` before the component parameters. Save its `Handle` when a result must retain the entity, for example the weakest target for a squad:
 
 ```csharp
-int weakestEntityIndex = -1;
+Entity weakestEntity = default;
 
 world.ForEachEntity(
     in healthChecks,
-    ref weakestEntityIndex,
-    static (ref int result, Entity entity, in Health health) =>
+    ref weakestEntity,
+    static (ref Entity result, EntityRef entity, in Health health) =>
     {
         if (health.Value < 25f)
         {
-            result = entity.Index;
+            result = entity.Handle;
         }
-    });
+    }).Invoke(ref weakestEntity);
 ```
 
 When an earlier targeting step has already gathered specific units, pass their handles as a span and optionally use a query to filter the list further:
@@ -119,11 +119,11 @@ ReadOnlySpan<Entity> nearbyUnits = selectedUnits[..selectedCount];
 world.ForEachEntity(
     nearbyUnits,
     in movingUnits,
-    static (Entity entity, ref Position position, in Velocity velocity) =>
+    static (EntityRef entity, ref Position position, in Velocity velocity) =>
     {
         position.X += velocity.X;
         position.Y += velocity.Y;
-    });
+    }).Invoke();
 ```
 
 Use a world-wide query when the system owns the full selection. Use the entity-list form when gameplay code already has a small concrete set, such as units near a chest or the members of one squad.
@@ -147,7 +147,7 @@ world.ForEach<float, float>(
         {
             health -= 1f;
         }
-    });
+    }).Invoke();
 ```
 
 Prefer generic type-based selection when each CLR type has one intended registration. Use IDs when code must distinguish repeated registrations or chooses them at runtime.
@@ -164,7 +164,7 @@ world.ForEachParallel(
         position.X += velocity.X;
         position.Y += velocity.Y;
     },
-    workerCount: 4);
+    workerCount: 4).Invoke();
 ```
 
 Parallel callbacks can run at the same time. Do not update a shared counter or shared game object from the callback unless access is coordinated. For dependent steps such as target selection followed by damage, keep the passes ordered.
@@ -211,7 +211,7 @@ Query trackedHealth = historyWorld.WhereAll(trackedIds);
 historyWorld.ForEach(
     in trackedHealth,
     healthId,
-    typeof(CapturePrevious<>));
+    typeof(CapturePrevious<>)).Invoke();
 ```
 
 typeof(CapturePrevious<>) is the open generic functor definition. Its Invoke signature determines the component rows (StatHistory<T> and T); the ComponentId argument closes T. The matching StatHistory<T> registration must already exist in the world. This is useful for generic history, serialization, replication, or inspection code that should work with several registered component types without writing one functor per type.
@@ -237,7 +237,7 @@ world.ForEach(
     in comparisonQuery,
     healthValueId,
     staminaValueId,
-    typeof(CompareValues<,>));
+    typeof(CompareValues<,>)).Invoke();
 ```
 
 Here both registrations contain `float`, but they remain distinct rows. The functor can compare health and stamina without hard-coding either registration into its implementation.

@@ -7,8 +7,8 @@ In this first step, a goblin scout enters the clockwork arena with a position an
 Add the runtime and source generator to the game project:
 
 ```sh
-dotnet add package DeltaECS --version 0.0.34
-dotnet add package DeltaECS.Generators --version 0.0.34
+dotnet add package DeltaECS --version 0.0.40
+dotnet add package DeltaECS.Generators --version 0.0.40
 ```
 
 The packages are also available on NuGet: [DeltaECS](https://www.nuget.org/packages/DeltaECS/) and [DeltaECS.Generators](https://www.nuget.org/packages/DeltaECS.Generators/).
@@ -79,7 +79,7 @@ world.ForEach(
     {
         position.X += velocity.X;
         position.Y += velocity.Y;
-    });
+    }).Invoke();
 
 Position result = world.Get<Position>(scout);
 Console.WriteLine($"{result.X}, {result.Y}");

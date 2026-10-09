@@ -109,7 +109,8 @@ int newlyKnockedOut = world
     .Where(
         in unitsWithHealth,
         static (in Health health) => health.Value <= 0f)
-    .Add<KnockedOut>();
+    .Add<KnockedOut>()
+    .Invoke();
 ```
 
 This marks only units whose health reached zero. Avoid calling Add, Remove, or Destroy directly from an active ForEach callback; the Where terminal performs the selected operation as part of the pipeline.
