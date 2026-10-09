@@ -155,20 +155,7 @@ idLayouts.Register<Armed>(NextSchemaId());
 using var world = new World(idLayouts);
 ```
 
-The query can require both float registrations. Use an explicit `ReadOnlySpan<ComponentId>` when the list is dynamic or when you want to use only the runtime API; this works with C# 9:
-
-```csharp
-ReadOnlySpan<ComponentId> resourceIds =
-    stackalloc ComponentId[] { positionId, healthValueId, staminaValueId };
-ReadOnlySpan<ComponentId> excludedTags =
-    stackalloc ComponentId[] { knockedOutId };
-
-Query resourceCarriersBySpan = world
-    .WhereAll(resourceIds)
-    .WhereNone(excludedTags);
-```
-
-The generator also emits positional overloads for the argument counts used at each call site. These are ordinary generated methods, not C# 13 `params` collections, so this syntax works in a C# 9 project with the generator enabled. Each call returns a new `Query`; chaining combines additional requirements, alternatives, or exclusions into one reusable selection:
+The generator emits positional overloads for the argument counts used at each call site. These are ordinary generated methods, not C# 13 `params` collections, so this syntax works in a C# 9 project with the generator enabled. Each call returns a new `Query`; chaining combines additional requirements, alternatives, or exclusions into one reusable selection:
 
 ```csharp
 Query resourceCarriers = world
@@ -179,6 +166,8 @@ Query resourceCarriers = world
 ```
 
 The chain describes one reusable set of matching entities; pass the resulting `Query` to an iteration operation to process that set.
+
+When the IDs are assembled dynamically or the generator is not available, pass an explicit `ReadOnlySpan<ComponentId>` to the runtime query API instead.
 
 ID-based and typed filters can also be mixed:
 

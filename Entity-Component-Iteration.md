@@ -129,12 +129,10 @@ Use a world-wide query when the system owns the full selection. Use the entity-l
 
 ## Select repeated CLR types with ComponentId
 
-If health and stamina are both stored as float, an ID tells the generated callback which registration belongs in each row. A ReadOnlySpan keeps the query call compatible with C# 9:
+If health and stamina are both stored as float, IDs tell the generated callback which registration belongs in each row:
 
 ```csharp
-ReadOnlySpan<ComponentId> resourceIds =
-    stackalloc ComponentId[] { healthValueId, staminaValueId };
-Query resources = world.WhereAll(resourceIds);
+Query resources = world.WhereAll(healthValueId, staminaValueId);
 
 world.ForEach<float, float>(
     in resources,
@@ -203,9 +201,7 @@ Entity tracked = historyWorld.Create<Health, StatHistory<Health>>(
     new Health { Value = 80f },
     default);
 
-ReadOnlySpan<ComponentId> trackedIds =
-    stackalloc ComponentId[] { healthId, historyId };
-Query trackedHealth = historyWorld.WhereAll(trackedIds);
+Query trackedHealth = historyWorld.WhereAll(healthId, historyId);
 
 historyWorld.ForEach(
     in trackedHealth,
@@ -228,9 +224,7 @@ public struct CompareValues<TLeft, TRight> : IForEach
     }
 }
 
-ReadOnlySpan<ComponentId> comparisonIds =
-    stackalloc ComponentId[] { healthValueId, staminaValueId };
-Query comparisonQuery = world.WhereAll(comparisonIds);
+Query comparisonQuery = world.WhereAll(healthValueId, staminaValueId);
 
 world.ForEach(
     in comparisonQuery,

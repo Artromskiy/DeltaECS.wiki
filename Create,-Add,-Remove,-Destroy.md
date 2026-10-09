@@ -80,9 +80,7 @@ You can remove a component from an entity list or query as well:
 ```csharp
 int unequipped = world.Remove<Weapon>(recruits);
 
-ReadOnlySpan<ComponentId> resourceIds =
-    stackalloc ComponentId[] { healthValueId, staminaValueId };
-Query exhausted = world.WhereAll(resourceIds);
+Query exhausted = world.WhereAll(healthValueId, staminaValueId);
 int removedStamina = world.Remove<float>(in exhausted, staminaValueId);
 
 world.Add<SpeedBoost>(recruits);
