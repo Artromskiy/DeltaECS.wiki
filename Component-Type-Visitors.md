@@ -90,7 +90,116 @@ public struct Position : IMovable
 
 `IComponentVisitor<TConstraint>` accepts any registered shape that implements the selected constraint. Its `ConstraintType` must match `TConstraint`; otherwise that interface route is not selected. `TryVisit` may still succeed through another compatible visitor contract implemented by the same object. Bind every component CLR type separately: if `Velocity` also implements `IMovable`, add `layouts.BindInterface<Velocity, IMovable>()`. One binding covers all registrations of `Velocity`.
 
-Use a shape-specific interface visitor when both the interface and CLR constraint matter. The available contracts are `IStructVisitor<TConstraint>`, `IUnmanagedVisitor<TConstraint>`, `IClassVisitor<TConstraint>`, `INewVisitor<TConstraint>`, and `IClassNewVisitor<TConstraint>`. For example, `IStructVisitor<IMovable>` receives only structs implementing `IMovable`.
+## Use an interface visitor for configurable damage targets
+
+Suppose weapon data selects a damage component by `ComponentId`. Enemies may use `EnemyHealth`, while destructible props use `BuildingDurability`; both support the same gameplay operation. The game does not know the component's CLR type when it reads the weapon configuration, so it builds typed handlers once during startup:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Delta.ECS;
+
+using var world = new World();
+ComponentLayoutRegistry layouts = world.Layouts;
+layouts.BindInterface<EnemyHealth, IDamageable>();
+layouts.BindInterface<BuildingDurability, IDamageable>();
+
+ComponentId enemyHealthId = layouts.Register<EnemyHealth>(new SchemaId(10));
+ComponentId buildingDurabilityId = layouts.Register<BuildingDurability>(new SchemaId(11));
+
+var damageHandlers = new DamageHandlerRegistry();
+var visitor = new DamageHandlerVisitor(damageHandlers);
+ComponentId[] damageableIds = { enemyHealthId, buildingDurabilityId };
+foreach (ComponentId id in damageableIds)
+{
+    if (!layouts.TryVisit(id, visitor))
+    {
+        throw new InvalidOperationException($"No damage handler route for component {id.Value}.");
+    }
+}
+
+Entity target = world.Create(enemyHealthId);
+ref EnemyHealth health = ref world.GetRef<EnemyHealth>(target, enemyHealthId);
+health.Value = 100;
+ComponentId configuredDamageId = enemyHealthId; // Loaded from weapon data.
+damageHandlers.TryApply(world, target, configuredDamageId, 25);
+if (health.Value != 75)
+{
+    throw new InvalidOperationException("The damage handler did not update enemy health.");
+}
+
+public interface IDamageable
+{
+    void ApplyDamage(int amount);
+}
+
+public struct EnemyHealth : IDamageable
+{
+    public int Value;
+    public void ApplyDamage(int amount) => Value -= amount;
+}
+
+public struct BuildingDurability : IDamageable
+{
+    public int Value;
+    public void ApplyDamage(int amount) => Value -= amount;
+}
+
+public sealed class DamageHandlerVisitor : IComponentVisitor<IDamageable>
+{
+    private readonly DamageHandlerRegistry _handlers;
+
+    public RuntimeTypeHandle ConstraintType => typeof(IDamageable).TypeHandle;
+
+    public DamageHandlerVisitor(DamageHandlerRegistry handlers) => _handlers = handlers;
+
+    public void Visit<TComponent>(ComponentId id) where TComponent : IDamageable =>
+        _handlers.Register<TComponent>(id);
+}
+
+public sealed class DamageHandlerRegistry
+{
+    private readonly Dictionary<ComponentId, IDamageHandler> _handlers = new();
+
+    public void Register<TComponent>(ComponentId id) where TComponent : IDamageable =>
+        _handlers.Add(id, new DamageHandler<TComponent>(id));
+
+    public bool TryApply(World world, Entity target, ComponentId id, int amount)
+    {
+        return _handlers.TryGetValue(id, out IDamageHandler? handler)
+            && handler is not null
+            && handler.TryApply(world, target, amount);
+    }
+
+    private interface IDamageHandler
+    {
+        bool TryApply(World world, Entity target, int amount);
+    }
+
+    private sealed class DamageHandler<TComponent> : IDamageHandler where TComponent : IDamageable
+    {
+        private readonly ComponentId _id;
+
+        public DamageHandler(ComponentId id) => _id = id;
+
+        public bool TryApply(World world, Entity target, int amount)
+        {
+            if (!world.Has(target, _id))
+            {
+                return false;
+            }
+
+            ref TComponent component = ref world.GetRef<TComponent>(target, _id);
+            component.ApplyDamage(amount);
+            return true;
+        }
+    }
+}
+```
+
+At hit time, gameplay calls `damageHandlers.TryApply(world, target, weapon.DamageComponentId, weapon.Damage)`. The handler first checks that the target owns the selected component, then updates it through a typed reference. Thus a weapon configuration can select between health, shield, or durability without a switch over component types in the hit system. `DamageHandlerRegistry` is application code; the ECS visitor API is used to create its per-component handlers.
+
+Use a shape-specific interface visitor when both the interface and CLR constraint matter. The available contracts are `IStructVisitor<TConstraint>`, `IUnmanagedVisitor<TConstraint>`, `IClassVisitor<TConstraint>`, `INewVisitor<TConstraint>`, and `IClassNewVisitor<TConstraint>`. For example, `IStructVisitor<IDamageable>` receives only struct components implementing `IDamageable`.
 
 Interface routes are explicit and use closed generic calls. They do not require the consumer source generator; the generator is needed for generated iteration and other generated API forms, not for `BindInterface` or `TryVisit`.
 
