@@ -4,11 +4,11 @@ Each arena pass has one job: move units, choose targets, apply damage, or update
 
 ## Start with the entities that can move
 
-A movement pass needs position, velocity, acceleration, and speed scale. It should skip units that are out of action:
+A movement pass needs velocity, acceleration, and speed scale. It should skip units that are out of action:
 
 ```csharp
 Query movingUnits = world
-    .WhereAll<Position, Velocity, Acceleration, SpeedScale>()
+    .WhereAll<Velocity, Acceleration, SpeedScale>()
     .WhereNone<KnockedOut, Defeated>();
 ```
 
@@ -18,18 +18,12 @@ Pass a static callback when no external state is needed. Its parameter modifiers
 world.ForEach(
     in movingUnits,
     static (
-        ref readonly Position position,
         in Acceleration acceleration,
         ref Velocity velocity,
         SpeedScale scale) =>
     {
         velocity.X += acceleration.X * scale.Value;
         velocity.Y += acceleration.Y * scale.Value;
-
-        if (position.X < 0f)
-        {
-            velocity.X = MathF.Abs(velocity.X);
-        }
     }).Invoke();
 ```
 
