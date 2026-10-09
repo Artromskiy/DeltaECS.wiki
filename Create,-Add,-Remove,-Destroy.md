@@ -24,7 +24,7 @@ If default component values are correct, use Create<Position, Health>(). For a b
 ```csharp
 Span<Entity> recruits = stackalloc Entity[3];
 
-int created = world.Create<Position, Health>(
+world.Create<Position, Health>(
     positionId,
     healthId,
     recruits.Length,
@@ -48,7 +48,7 @@ The generated API also accepts an explicit type list and registration IDs. Use t
 
 ```csharp
 int initializedResources = world.Add<float, float>(
-    recruits[..created],
+    recruits,
     healthValueId,
     staminaValueId,
     80f,
@@ -78,14 +78,14 @@ bool joinedSquad = world.Remove<Recruitable>(goblin);
 You can remove a component from an entity list or query as well:
 
 ```csharp
-int unequipped = world.Remove<Weapon>(recruits[..created]);
+int unequipped = world.Remove<Weapon>(recruits);
 
 ReadOnlySpan<ComponentId> resourceIds =
     stackalloc ComponentId[] { healthValueId, staminaValueId };
 Query exhausted = world.WhereAll(resourceIds);
 int removedStamina = world.Remove<float>(in exhausted, staminaValueId);
 
-world.Add<SpeedBoost>(recruits[..created]);
+world.Add<SpeedBoost>(recruits);
 Query expiredBoosts = world
     .WhereAll<Position, SpeedBoost>()
     .WhereNone<KnockedOut>();
@@ -127,7 +127,7 @@ Query defeated = world
     .WhereNone<Recruitable>();
 
 int destroyedFromQuery = world.Destroy(in defeated);
-int destroyedFromList = world.Destroy(recruits[..created]);
+int destroyedFromList = world.Destroy(recruits);
 ```
 
 Single-entity operations return bool. Operations on a span, array, or query return the number of entities changed.
@@ -138,7 +138,7 @@ For a squad batch, prefer one multi-component Add over a sequence of separate ba
 
 ```csharp
 int upgrades = world.Add<Armor, Weapon>(
-    recruits[..created],
+    recruits,
     new Armor { Value = 5 },
     new Weapon { Damage = 18 });
 ```
