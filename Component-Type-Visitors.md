@@ -1,0 +1,118 @@
+# Component Type Visitors
+
+A visitor lets code selected by a runtime `ComponentId` receive the registered CLR type as a generic type argument. Use it when the component registration is chosen dynamically but the processing code should still be type-aware. A component ID is included in every visit, so two registrations of the same CLR type can still be distinguished.
+
+## Visit any registered type
+
+Implement `IUnconstrainedVisitor` to receive any registered component type, regardless of the registration's constraint route:
+
+```csharp
+using System;
+using Delta.ECS;
+
+var layouts = new ComponentLayoutRegistry();
+ComponentId positionId = layouts.Register<Position>(new SchemaId(1));
+ComponentId velocityId = layouts.Register<Velocity>(new SchemaId(2));
+ComponentId[] componentIds = { positionId, velocityId };
+var visitor = new TypeNameVisitor();
+
+foreach (ComponentId componentId in componentIds)
+{
+    if (layouts.TryVisit(componentId, visitor))
+    {
+        Console.WriteLine($"Visited registration {componentId.Value}.");
+    }
+}
+
+public sealed class TypeNameVisitor : IUnconstrainedVisitor
+{
+    public void Visit<TComponent>(ComponentId componentId)
+    {
+        Console.WriteLine($"{componentId.Value}: {typeof(TComponent).Name}");
+    }
+}
+
+public struct Position { public float X; }
+public struct Velocity { public float Value; }
+```
+
+`TryVisit` returns `false` for an invalid ID, a `null` visitor, or an unsupported visitor route. Use its result when the input list can contain IDs that do not match. `Visit` is the shorter form when a skipped visit is acceptable; it silently does nothing in those cases.
+
+## Restrict visits by type shape
+
+The built-in visitor contracts express the CLR constraints the visitor accepts:
+
+| Visitor contract | Constraint on the visited type |
+| --- | --- |
+| `IStructVisitor` | `struct` |
+| `IUnmanagedVisitor` | `unmanaged` |
+| `IClassVisitor` | `class` |
+| `INewVisitor` | `new()` |
+| `IClassNewVisitor` | `class, new()` |
+
+For example, an `IStructVisitor` implements `Visit<TComponent>` with `where TComponent : struct`. Narrow visitors run only when the registration route supports their constraint. That route is selected when `Register<T>` is called, from the constraints visible at that call site. If a generic helper should register a struct route, declare `where T : struct` on the helper; a type's runtime shape does not add constraints that were absent at registration.
+
+Every registration route also supports `IUnconstrainedVisitor`, so it is the right contract when the visitor must process a mixed list without filtering by registration shape.
+
+## Visit types through an interface
+
+Bind an interface route for each concrete component CLR type that should be visited through that interface. The binding applies to every schema registration of that CLR type, including registrations made before the binding:
+
+```csharp
+var layouts = new ComponentLayoutRegistry();
+layouts.BindInterface<Position, IMovable>();
+
+ComponentId positionId = layouts.Register<Position>(new SchemaId(10));
+ComponentId reservePositionId = layouts.Register<Position>(new SchemaId(11));
+var visitor = new MovableVisitor();
+
+layouts.TryVisit(positionId, visitor);
+layouts.TryVisit(reservePositionId, visitor);
+
+public sealed class MovableVisitor : IComponentVisitor<IMovable>
+{
+    public RuntimeTypeHandle ConstraintType => typeof(IMovable).TypeHandle;
+
+    public void Visit<TComponent>(ComponentId componentId) where TComponent : IMovable
+    {
+        Console.WriteLine($"{componentId.Value}: {typeof(TComponent).Name}");
+    }
+}
+
+public interface IMovable { }
+
+public struct Position : IMovable
+{
+    public float X;
+    public float Y;
+}
+```
+
+`IComponentVisitor<TConstraint>` accepts any registered shape that implements the selected constraint. Its `ConstraintType` must match `TConstraint`; otherwise that interface route is not selected. `TryVisit` may still succeed through another compatible visitor contract implemented by the same object. Bind every component CLR type separately: if `Velocity` also implements `IMovable`, add `layouts.BindInterface<Velocity, IMovable>()`. One binding covers all registrations of `Velocity`.
+
+Use a shape-specific interface visitor when both the interface and CLR constraint matter. The available contracts are `IStructVisitor<TConstraint>`, `IUnmanagedVisitor<TConstraint>`, `IClassVisitor<TConstraint>`, `INewVisitor<TConstraint>`, and `IClassNewVisitor<TConstraint>`. For example, `IStructVisitor<IMovable>` receives only structs implementing `IMovable`.
+
+Interface routes are explicit and use closed generic calls. They do not require the consumer source generator; the generator is needed for generated iteration and other generated API forms, not for `BindInterface` or `TryVisit`.
+
+## Handle several interface route shapes
+
+After binding the component CLR types as above, derive from `GeneralComponentTypeVisitor<TConstraint>` when one visitor should handle multiple registration shapes through virtual hooks. Override only the hooks the application needs; an unoverridden hook is a no-op:
+
+```csharp
+public sealed class MovableShapeVisitor : GeneralComponentTypeVisitor<IMovable>
+{
+    protected override void VisitUnmanaged<TComponent>(ComponentId componentId)
+    {
+        // TComponent is unmanaged and implements IMovable.
+    }
+
+    protected override void VisitClass<TComponent>(ComponentId componentId)
+    {
+        // TComponent is a class and implements IMovable.
+    }
+}
+```
+
+The hooks correspond to the route selected during registration: `Visit<T>` for an unconstrained route, `VisitUnmanaged<T>`, `VisitStruct<T>`, `VisitClass<T>`, `VisitConstructible<T>`, and `VisitClassConstructible<T>`. For example, override `VisitClassConstructible<T>` to handle a `class, new()` route. The base class exposes one hook per route, so the constraints remain visible in the base API without adding marker arguments to overrides.
+
+The visitor APIs are runtime APIs and do not depend on generated iteration overloads. For iteration forms that visit every matching entity, see [Entity Component Iteration](Entity-Component-Iteration); for the complete call grammar, see the [API grammar](https://github.com/Artromskiy/DeltaECS/blob/main/docs/API-GRAMMAR.md).

@@ -9,3 +9,4 @@ Each page answers a gameplay question and then shows the DeltaECS operation behi
 3. [Create, Add, Remove, Destroy](Create,-Add,-Remove,-Destroy) — recruit, equip, mark, remove, and despawn units.
 4. [Entity Component Iteration](Entity-Component-Iteration) — update movement, find targets, and reuse one generic functor for runtime-selected component types.
 5. [Caching Operations](Caching-Operations) — build a reusable operation once and invoke it from each update.
+6. [Component Type Visitors](Component-Type-Visitors) — dispatch a registered `ComponentId` to a typed visitor, including interface-constrained routes.
