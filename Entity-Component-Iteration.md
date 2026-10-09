@@ -80,7 +80,12 @@ world.ForEach(in healthChecks, ref counter).Invoke(ref counter);
 int wounded = counter.Count;
 ```
 
-The caller passes the functor by ref, so changes to its fields are visible after iteration. For fixed component types, this ordinary typed functor is the simplest explicit callback object.
+With the concrete generated operation and struct functor types, the callback
+uses a constrained generic call that the JIT can inline. The hot loop avoids
+delegate invocation, boxing, and virtual dispatch, making this a very fast form
+for iteration. Passing the functor by ref lets its state changes remain visible
+after the pass. For fixed component types, it is the simplest explicit
+callback object.
 
 ## Include the entity when game logic needs its handle
 
