@@ -43,31 +43,33 @@ Register component types before creating entities that use them. For ordinary ty
 
 ```csharp
 var layouts = new ComponentLayoutRegistry();
+ulong nextSchemaId = 0;
+SchemaId NextSchemaId() => new(++nextSchemaId);
 
-layouts.Register<Position>(new SchemaId(1));
-layouts.Register<Velocity>(new SchemaId(2));
-layouts.Register<Acceleration>(new SchemaId(3));
-layouts.Register<SpeedScale>(new SchemaId(4));
-layouts.Register<Health>(new SchemaId(5));
-layouts.Register<Armor>(new SchemaId(6));
-layouts.Register<Mana>(new SchemaId(7));
-layouts.Register<Weapon>(new SchemaId(8));
-layouts.Register<AttackCooldown>(new SchemaId(9));
-layouts.Register<Target>(new SchemaId(10));
+layouts.Register<Position>(NextSchemaId());
+layouts.Register<Velocity>(NextSchemaId());
+layouts.Register<Acceleration>(NextSchemaId());
+layouts.Register<SpeedScale>(NextSchemaId());
+layouts.Register<Health>(NextSchemaId());
+layouts.Register<Armor>(NextSchemaId());
+layouts.Register<Mana>(NextSchemaId());
+layouts.Register<Weapon>(NextSchemaId());
+layouts.Register<AttackCooldown>(NextSchemaId());
+layouts.Register<Target>(NextSchemaId());
 
-layouts.Register<Goblin>(new SchemaId(20));
-layouts.Register<Dwarf>(new SchemaId(21));
-layouts.Register<Elf>(new SchemaId(22));
-layouts.Register<Human>(new SchemaId(23));
-layouts.Register<Golem>(new SchemaId(24));
-layouts.Register<Recruitable>(new SchemaId(25));
-layouts.Register<KnockedOut>(new SchemaId(26));
-layouts.Register<Defeated>(new SchemaId(27));
-layouts.Register<Melee>(new SchemaId(28));
-layouts.Register<Ranged>(new SchemaId(29));
-layouts.Register<Visible>(new SchemaId(30));
-layouts.Register<Selected>(new SchemaId(31));
-layouts.Register<OnGround>(new SchemaId(32));
+layouts.Register<Goblin>(NextSchemaId());
+layouts.Register<Dwarf>(NextSchemaId());
+layouts.Register<Elf>(NextSchemaId());
+layouts.Register<Human>(NextSchemaId());
+layouts.Register<Golem>(NextSchemaId());
+layouts.Register<Recruitable>(NextSchemaId());
+layouts.Register<KnockedOut>(NextSchemaId());
+layouts.Register<Defeated>(NextSchemaId());
+layouts.Register<Melee>(NextSchemaId());
+layouts.Register<Ranged>(NextSchemaId());
+layouts.Register<Visible>(NextSchemaId());
+layouts.Register<Selected>(NextSchemaId());
+layouts.Register<OnGround>(NextSchemaId());
 
 using var typedWorld = new World(layouts);
 ```
@@ -116,37 +118,39 @@ Most code can use component types directly. Use ComponentId when the same CLR ty
 
 ```csharp
 var idLayouts = new ComponentLayoutRegistry();
+ulong nextSchemaId = 100;
+SchemaId NextSchemaId() => new(++nextSchemaId);
 
-ComponentId positionId = idLayouts.Register<Position>(new SchemaId(101));
-ComponentId healthId = idLayouts.Register<Health>(new SchemaId(102));
-ComponentId healthValueId = idLayouts.Register<float>(new SchemaId(103));
-ComponentId staminaValueId = idLayouts.Register<float>(new SchemaId(104));
-ComponentId knockedOutId = idLayouts.Register<KnockedOut>(new SchemaId(105));
+ComponentId positionId = idLayouts.Register<Position>(NextSchemaId());
+ComponentId healthId = idLayouts.Register<Health>(NextSchemaId());
+ComponentId healthValueId = idLayouts.Register<float>(NextSchemaId());
+ComponentId staminaValueId = idLayouts.Register<float>(NextSchemaId());
+ComponentId knockedOutId = idLayouts.Register<KnockedOut>(NextSchemaId());
 
-idLayouts.Register<Velocity>(new SchemaId(106));
-idLayouts.Register<Acceleration>(new SchemaId(107));
-idLayouts.Register<SpeedScale>(new SchemaId(108));
-idLayouts.Register<Armor>(new SchemaId(109));
-idLayouts.Register<Mana>(new SchemaId(110));
-idLayouts.Register<Weapon>(new SchemaId(111));
-idLayouts.Register<AttackCooldown>(new SchemaId(112));
-idLayouts.Register<Target>(new SchemaId(113));
-idLayouts.Register<Damage>(new SchemaId(114));
-idLayouts.Register<SpeedBoost>(new SchemaId(115));
+idLayouts.Register<Velocity>(NextSchemaId());
+idLayouts.Register<Acceleration>(NextSchemaId());
+idLayouts.Register<SpeedScale>(NextSchemaId());
+idLayouts.Register<Armor>(NextSchemaId());
+idLayouts.Register<Mana>(NextSchemaId());
+idLayouts.Register<Weapon>(NextSchemaId());
+idLayouts.Register<AttackCooldown>(NextSchemaId());
+idLayouts.Register<Target>(NextSchemaId());
+idLayouts.Register<Damage>(NextSchemaId());
+idLayouts.Register<SpeedBoost>(NextSchemaId());
 
-idLayouts.Register<Goblin>(new SchemaId(120));
-idLayouts.Register<Dwarf>(new SchemaId(121));
-idLayouts.Register<Elf>(new SchemaId(122));
-idLayouts.Register<Human>(new SchemaId(123));
-idLayouts.Register<Golem>(new SchemaId(124));
-idLayouts.Register<Recruitable>(new SchemaId(125));
-idLayouts.Register<Defeated>(new SchemaId(126));
-idLayouts.Register<Melee>(new SchemaId(127));
-idLayouts.Register<Ranged>(new SchemaId(128));
-idLayouts.Register<Visible>(new SchemaId(129));
-idLayouts.Register<Selected>(new SchemaId(130));
-idLayouts.Register<OnGround>(new SchemaId(131));
-idLayouts.Register<Armed>(new SchemaId(132));
+idLayouts.Register<Goblin>(NextSchemaId());
+idLayouts.Register<Dwarf>(NextSchemaId());
+idLayouts.Register<Elf>(NextSchemaId());
+idLayouts.Register<Human>(NextSchemaId());
+idLayouts.Register<Golem>(NextSchemaId());
+idLayouts.Register<Recruitable>(NextSchemaId());
+idLayouts.Register<Defeated>(NextSchemaId());
+idLayouts.Register<Melee>(NextSchemaId());
+idLayouts.Register<Ranged>(NextSchemaId());
+idLayouts.Register<Visible>(NextSchemaId());
+idLayouts.Register<Selected>(NextSchemaId());
+idLayouts.Register<OnGround>(NextSchemaId());
+idLayouts.Register<Armed>(NextSchemaId());
 
 using var world = new World(idLayouts);
 ```
