@@ -155,7 +155,7 @@ idLayouts.Register<Armed>(NextSchemaId());
 using var world = new World(idLayouts);
 ```
 
-The query can require both float registrations. Passing one ReadOnlySpan<ComponentId> works across language versions, including C# 9:
+The query can require both float registrations. Use an explicit `ReadOnlySpan<ComponentId>` when the list is dynamic or when you want to use only the runtime API; this works with C# 9:
 
 ```csharp
 ReadOnlySpan<ComponentId> resourceIds =
@@ -163,28 +163,31 @@ ReadOnlySpan<ComponentId> resourceIds =
 ReadOnlySpan<ComponentId> excludedTags =
     stackalloc ComponentId[] { knockedOutId };
 
-Query resourceCarriers = world
+Query resourceCarriersBySpan = world
     .WhereAll(resourceIds)
     .WhereNone(excludedTags);
 ```
 
-With C# 13 params collections, the same IDs can be written positionally:
+The generator also emits positional overloads for the argument counts used at each call site. These are ordinary generated methods, not C# 13 `params` collections, so this syntax works in a C# 9 project with the generator enabled. Each call returns a new `Query`; chaining combines additional requirements, alternatives, or exclusions into one reusable selection:
 
 ```csharp
 Query resourceCarriers = world
-    .WhereAll(positionId, healthValueId, staminaValueId)
-    .WhereNone(knockedOutId);
+    .WhereAll(positionId)
+    .WhereAll(healthValueId, staminaValueId)
+    .WhereNone(knockedOutId)
+    .WhereNone<Defeated>();
 ```
 
-ID-based and typed filters can be mixed when that makes the intent clearer:
+The chain describes one reusable set of matching entities; pass the resulting `Query` to an iteration operation to process that set.
+
+ID-based and typed filters can also be mixed:
 
 ```csharp
-ReadOnlySpan<ComponentId> resourceIds =
-    stackalloc ComponentId[] { positionId, healthValueId, staminaValueId };
-
-Query goblinResources = world
-    .WhereAll(resourceIds)
-    .WhereNone<Goblin, KnockedOut>();
+Query activeGoblinOrDwarfResources = world
+    .WhereAll(positionId, healthValueId)
+    .WhereAll(staminaValueId)
+    .WhereAny<Goblin, Dwarf>()
+    .WhereNone<KnockedOut, Defeated>();
 ```
 
 For fixed component types, the generic form is usually easier to read. IDs are valuable when one CLR type represents several independently selected values, such as health, stamina, damage, or mana. This ID-based world is also used by the structural mutation and iteration examples that follow.
