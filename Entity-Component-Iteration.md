@@ -34,12 +34,6 @@ ref lets the callback update that component. in and ref readonly are read-only r
 If movement depends on the frame duration, pass that state explicitly after the query. The callback receives the context first:
 
 ```csharp
-public struct FrameContext
-{
-    public float DeltaTime;
-    public int Moved;
-}
-
 var frame = new FrameContext { DeltaTime = 1f / 60f };
 
 world.ForEach(
@@ -51,6 +45,12 @@ world.ForEach(
         position.Y += velocity.Y * context.DeltaTime;
         context.Moved++;
     }).Invoke(ref frame);
+
+public struct FrameContext
+{
+    public float DeltaTime;
+    public int Moved;
+}
 ```
 
 This keeps the callback static while allowing the caller to inspect frame.Moved after the pass.
@@ -60,6 +60,12 @@ This keeps the callback static while allowing the caller to inspect frame.Moved 
 An IForEach functor is useful when the callback itself should own state for the duration of the pass:
 
 ```csharp
+Query healthChecks = world.WhereAll<Health>().WhereNone<Defeated>();
+var counter = new CountWounded();
+
+world.ForEach(in healthChecks, ref counter).Invoke(ref counter);
+int wounded = counter.Count;
+
 public struct CountWounded : IForEach
 {
     public int Count;
@@ -72,12 +78,6 @@ public struct CountWounded : IForEach
         }
     }
 }
-
-Query healthChecks = world.WhereAll<Health>().WhereNone<Defeated>();
-var counter = new CountWounded();
-
-world.ForEach(in healthChecks, ref counter).Invoke(ref counter);
-int wounded = counter.Count;
 ```
 
 A struct functor uses a constrained generic call that the JIT can inline. The hot
@@ -100,7 +100,7 @@ world.ForEachEntity(
     {
         if (health.Value < 25f)
         {
-            result = entity.Handle;
+            result = entity;
         }
     }).Invoke(ref weakestEntity);
 ```
@@ -172,6 +172,25 @@ Sometimes the algorithm is fixed but the component type is selected by data—fo
 This example stores the previous value of a selected component in a matching StatHistory<T> component:
 
 ```csharp
+var historyLayouts = new ComponentRegistry();
+ComponentId healthId = historyLayouts.Register<Health>(new SchemaId(70));
+ComponentId historyId = historyLayouts.Register(
+    typeof(StatHistory<>),
+    healthId,
+    new SchemaId(71));
+
+using var historyWorld = new World(historyLayouts);
+
+Entity tracked = historyWorld.Create(stackalloc ComponentId[] { healthId, historyId });
+historyWorld.GetRef<Health>(tracked, healthId) = new Health { Value = 80f };
+
+Query trackedHealth = historyWorld.WhereAll(healthId, historyId);
+
+historyWorld.ForEach(
+    in trackedHealth,
+    healthId,
+    typeof(CapturePrevious<>)).Invoke();
+
 public struct StatHistory<T>
 {
     public T Previous;
@@ -184,28 +203,6 @@ public struct CapturePrevious<T> : IForEach
         history.Previous = current;
     }
 }
-
-var historyLayouts = new ComponentLayoutRegistry();
-ComponentId healthId = historyLayouts.Register<Health>(new SchemaId(70));
-ComponentId historyId = historyLayouts.Register(
-    typeof(StatHistory<>),
-    healthId,
-    new SchemaId(71));
-
-using var historyWorld = new World(historyLayouts);
-
-Entity tracked = historyWorld.Create<Health, StatHistory<Health>>(
-    healthId,
-    historyId,
-    new Health { Value = 80f },
-    default);
-
-Query trackedHealth = historyWorld.WhereAll(healthId, historyId);
-
-historyWorld.ForEach(
-    in trackedHealth,
-    healthId,
-    typeof(CapturePrevious<>)).Invoke();
 ```
 
 typeof(CapturePrevious<>) is the open generic functor definition. Its Invoke signature determines the component rows (StatHistory<T> and T); the ComponentId argument closes T. The matching StatHistory<T> registration must already exist in the world. This is useful for generic history, serialization, replication, or inspection code that should work with several registered component types without writing one functor per type.
@@ -215,14 +212,6 @@ The generator emits a typed executor for the functor shape. Type closure and exe
 A two-parameter functor uses two IDs in generic-parameter order:
 
 ```csharp
-public struct CompareValues<TLeft, TRight> : IForEach
-{
-    public void Invoke(in TLeft left, in TRight right)
-    {
-        // Compare the two selected component rows.
-    }
-}
-
 Query comparisonQuery = world.WhereAll(healthValueId, staminaValueId);
 
 world.ForEach(
@@ -230,6 +219,14 @@ world.ForEach(
     healthValueId,
     staminaValueId,
     typeof(CompareValues<,>)).Invoke();
+
+public struct CompareValues<TLeft, TRight> : IForEach
+{
+    public void Invoke(in TLeft left, in TRight right)
+    {
+        // Compare the two selected component rows.
+    }
+}
 ```
 
 Here both registrations contain `float`, but they remain distinct rows. The functor can compare health and stamina without hard-coding either registration into its implementation.

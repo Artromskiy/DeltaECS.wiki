@@ -74,6 +74,9 @@ countWounded.Invoke();
 Use `Invoke(ref functor)` when the caller should own and inspect the state instead:
 
 ```csharp
+var counter = new CountWounded();
+var countWounded = world.ForEach(in healthChecks, ref counter);
+
 countWounded.Invoke(ref counter);
 Console.WriteLine(counter.Count);
 ```

@@ -10,7 +10,7 @@ Implement `IUnconstrainedVisitor` to receive any registered component type, rega
 using System;
 using Delta.ECS;
 
-var layouts = new ComponentLayoutRegistry();
+var layouts = new ComponentRegistry();
 ComponentId positionId = layouts.Register<Position>(new SchemaId(1));
 ComponentId velocityId = layouts.Register<Velocity>(new SchemaId(2));
 ComponentId[] componentIds = { positionId, velocityId };
@@ -64,7 +64,7 @@ using System.Collections.Generic;
 using Delta.ECS;
 
 using var world = new World();
-ComponentLayoutRegistry layouts = world.Layouts;
+ComponentRegistry layouts = world.Components;
 layouts.BindInterface<EnemyHealth, IDamageable>();
 layouts.BindInterface<BuildingDurability, IDamageable>();
 

@@ -19,9 +19,11 @@ world.Add<Goblin>(goblin);
 world.Add<Recruitable>(goblin);
 ```
 
-If default component values are correct, use Create<Position, Health>(). For a batch of recruits, pass an output span only when the handles will be needed later:
+If default component values are correct, create one entity with the runtime ID form. For a batch of recruits, pass an output span only when the handles will be needed later:
 
 ```csharp
+Entity emptyRecruit = world.Create(positionId, healthId);
+
 Span<Entity> recruits = stackalloc Entity[3];
 
 world.Create<Position, Health>(
@@ -81,7 +83,7 @@ You can remove a component from an entity list or query as well:
 int unequipped = world.Remove<Weapon>(recruits);
 
 Query exhausted = world.WhereAll(healthValueId, staminaValueId);
-int removedStamina = world.Remove<float>(in exhausted, staminaValueId);
+int removedStamina = world.Remove(in exhausted, staminaValueId);
 
 world.Add<SpeedBoost>(recruits);
 Query expiredBoosts = world

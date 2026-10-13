@@ -42,7 +42,7 @@ public struct Armed { }
 Register component types before creating entities that use them. For ordinary typed code, you can ignore the returned IDs:
 
 ```csharp
-var layouts = new ComponentLayoutRegistry();
+var layouts = new ComponentRegistry();
 ulong nextSchemaId = 0;
 SchemaId NextSchemaId() => new(++nextSchemaId);
 
@@ -117,7 +117,7 @@ This is useful when a system needs a precise unit shape—for example, when appl
 Most code can use component types directly. Use ComponentId when the same CLR type is registered more than once, such as two independent float values for health and stamina. Keep these IDs from Register<T> when setting up the world:
 
 ```csharp
-var idLayouts = new ComponentLayoutRegistry();
+var idLayouts = new ComponentRegistry();
 ulong nextSchemaId = 100;
 SchemaId NextSchemaId() => new(++nextSchemaId);
 
@@ -186,7 +186,8 @@ For fixed component types, the generic form is usually easier to read. IDs are v
 An empty non-primitive struct is automatically a tag when registered. A tag answers a membership question; it does not store a value to read:
 
 ```csharp
-Entity scout = typedWorld.Create<Goblin, Position>();
+Entity scout = typedWorld.Create<Position>();
+typedWorld.Add(scout, new Goblin());
 bool isGoblin = typedWorld.Has<Goblin>(scout);
 
 Query activeScouts = typedWorld

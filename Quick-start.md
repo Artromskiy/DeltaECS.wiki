@@ -7,8 +7,8 @@ In this first step, a goblin scout enters the clockwork arena with a position an
 Add the runtime and source generator to the game project:
 
 ```sh
-dotnet add package DeltaECS --version 0.0.40
-dotnet add package DeltaECS.Generators --version 0.0.40
+dotnet add package DeltaECS
+dotnet add package DeltaECS.Generators
 ```
 
 The packages are also available on NuGet: [DeltaECS](https://www.nuget.org/packages/DeltaECS/) and [DeltaECS.Generators](https://www.nuget.org/packages/DeltaECS.Generators/).
@@ -45,10 +45,10 @@ In Program.cs, create a world and register each component type before creating e
 using System;
 using Delta.ECS;
 
-var layouts = new ComponentLayoutRegistry();
+var layouts = new ComponentRegistry();
 
-ComponentId positionId = layouts.Register<Position>(new SchemaId(1));
-ComponentId velocityId = layouts.Register<Velocity>(new SchemaId(2));
+layouts.Register<Position>(new SchemaId(1));
+layouts.Register<Velocity>(new SchemaId(2));
 layouts.Register<Goblin>(new SchemaId(3));
 
 using var world = new World(layouts);
@@ -59,9 +59,9 @@ using var world = new World(layouts);
 Create and initialize the two data components, then give the entity its race tag:
 
 ```csharp
-Entity scout = world.Create<Position, Velocity>(
-    new Position { X = 4f, Y = 2f },
-    new Velocity { X = 0.5f, Y = -1f });
+Entity scout = world.Create<Position>();
+world.GetRef<Position>(scout) = new Position { X = 4f, Y = 2f };
+world.Add(scout, new Velocity { X = 0.5f, Y = -1f });
 
 world.Add<Goblin>(scout);
 ```
