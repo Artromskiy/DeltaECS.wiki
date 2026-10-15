@@ -2,9 +2,34 @@
 
 A visitor lets code selected by a runtime `ComponentId` receive the registered CLR type as a generic type argument. Use it when the component registration is chosen dynamically but the processing code should still be type-aware. A component ID is included in every visit, so two registrations of the same CLR type can still be distinguished.
 
+## Visitor hierarchy
+
+`IComponentVisitor` is the common marker accepted by `Visit` and `TryVisit`. Implement a concrete visitor contract to receive a callback; the marker alone does not handle a registered type.
+
+```csharp
+public interface IComponentVisitor { }
+
+public interface IUnconstrainedComponentVisitor : IComponentVisitor
+{
+    void Visit<TComponent>(ComponentId id);
+}
+
+public interface IConstrainedComponentVisitor : IComponentVisitor
+{
+    RuntimeTypeHandle ConstraintType { get; }
+}
+
+public interface IConstrainedComponentVisitor<in TConstraint> : IConstrainedComponentVisitor
+{
+    RuntimeTypeHandle IConstrainedComponentVisitor.ConstraintType => typeof(TConstraint).TypeHandle;
+}
+```
+
+The typed constraint base is shared by `IComponentVisitor<TConstraint>` and the shape-specific generic visitors. These contracts work with classes and structs and do not require source generation. Registration calls and route selection are unchanged by the visitor naming.
+
 ## Visit any registered type
 
-Implement `IUnconstrainedVisitor` to receive any registered component type, regardless of the registration's constraint route:
+Implement `IUnconstrainedComponentVisitor` to receive any registered component type, regardless of the registration's constraint route:
 
 ```csharp
 using System;
@@ -24,7 +49,7 @@ foreach (ComponentId componentId in componentIds)
     }
 }
 
-public sealed class TypeNameVisitor : IUnconstrainedVisitor
+public sealed class TypeNameVisitor : IUnconstrainedComponentVisitor
 {
     public void Visit<TComponent>(ComponentId componentId)
     {
@@ -44,15 +69,15 @@ The built-in visitor contracts express the CLR constraints the visitor accepts:
 
 | Visitor contract | Constraint on the visited type |
 | --- | --- |
-| `IStructVisitor` | `struct` |
-| `IUnmanagedVisitor` | `unmanaged` |
-| `IClassVisitor` | `class` |
-| `INewVisitor` | `new()` |
-| `IClassNewVisitor` | `class, new()` |
+| `IStructComponentVisitor` | `struct` |
+| `IUnmanagedComponentVisitor` | `unmanaged` |
+| `IClassComponentVisitor` | `class` |
+| `INewComponentVisitor` | `new()` |
+| `IClassNewComponentVisitor` | `class, new()` |
 
-For example, an `IStructVisitor` implements `Visit<TComponent>` with `where TComponent : struct`. Narrow visitors run only when the registration route supports their constraint. That route is selected when `Register<T>` is called, from the constraints visible at that call site. If a generic helper should register a struct route, declare `where T : struct` on the helper; a type's runtime shape does not add constraints that were absent at registration.
+For example, an `IStructComponentVisitor` implements `Visit<TComponent>` with `where TComponent : struct`. Narrow visitors run only when the registration route supports their constraint. That route is selected when `Register<T>` is called, from the constraints visible at that call site. If a generic helper should register a struct route, declare `where T : struct` on the helper; a type's runtime shape does not add constraints that were absent at registration.
 
-Every registration route also supports `IUnconstrainedVisitor`, so it is the right contract when the visitor must process a mixed list without filtering by registration shape.
+Every registration route also supports `IUnconstrainedComponentVisitor`, so it is the right contract when the visitor must process a mixed list without filtering by registration shape.
 
 ## Use an interface visitor for configurable damage targets
 
@@ -113,8 +138,6 @@ public sealed class DamageHandlerVisitor : IComponentVisitor<IDamageable>
 {
     private readonly DamageHandlerRegistry _handlers;
 
-    public RuntimeTypeHandle ConstraintType => typeof(IDamageable).TypeHandle;
-
     public DamageHandlerVisitor(DamageHandlerRegistry handlers) => _handlers = handlers;
 
     public void Visit<TComponent>(ComponentId id) where TComponent : IDamageable =>
@@ -163,9 +186,9 @@ public sealed class DamageHandlerRegistry
 
 At hit time, gameplay calls `damageHandlers.TryApply(world, target, weapon.DamageComponentId, weapon.Damage)`. The handler first checks that the target owns the selected component, then updates it through a typed reference. Thus a weapon configuration can select between health, shield, or durability without a switch over component types in the hit system. `DamageHandlerRegistry` is application code; the ECS visitor API is used to create its per-component handlers.
 
-`IComponentVisitor<TConstraint>` accepts registered types that implement the selected constraint. Its `ConstraintType` must match `TConstraint`; bind each concrete component type with `BindInterface<TComponent, TConstraint>`. One binding covers every schema registration of that CLR type. `TryVisit` may also succeed through another compatible visitor contract implemented by the same object.
+`IComponentVisitor<TConstraint>` accepts registered types that implement the selected constraint. It inherits `IConstrainedComponentVisitor<TConstraint>`, which provides `ConstraintType` as `typeof(TConstraint).TypeHandle` by default, so the visitor does not need to implement that property. An explicit implementation may still select a constraint, and it must match the route being visited. Bind each concrete component type with `BindInterface<TComponent, TConstraint>`. One binding covers every schema registration of that CLR type. `TryVisit` may also succeed through another compatible visitor contract implemented by the same object.
 
-Use a shape-specific interface visitor when both the interface and CLR constraint matter. The available contracts are `IStructVisitor<TConstraint>`, `IUnmanagedVisitor<TConstraint>`, `IClassVisitor<TConstraint>`, `INewVisitor<TConstraint>`, and `IClassNewVisitor<TConstraint>`. For example, `IStructVisitor<IDamageable>` receives only struct components implementing `IDamageable`.
+Use a shape-specific interface visitor when both the interface and CLR constraint matter. The available contracts are `IStructComponentVisitor<TConstraint>`, `IUnmanagedComponentVisitor<TConstraint>`, `IClassComponentVisitor<TConstraint>`, `INewComponentVisitor<TConstraint>`, and `IClassNewComponentVisitor<TConstraint>`. For example, `IStructComponentVisitor<IDamageable>` receives only struct components implementing `IDamageable`.
 
 Interface routes are explicit and use closed generic calls. They do not require the consumer source generator; the generator is needed for generated iteration and other generated API forms, not for `BindInterface` or `TryVisit`.
 
