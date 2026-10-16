@@ -1,5 +1,7 @@
 # DeltaECS Wiki
 
+Not sure which API fits your task? Start with [Choosing the API](Choosing-the-API) for task-based recommendations, complexity and execution costs.
+
 This guide follows one small game idea: a clockwork arena where goblins, dwarves, humans, elves, and golems join a squad, move together, fight automatically, and can be recruited or knocked out.
 
 Each page answers a gameplay question and then shows the DeltaECS operation behind it:
