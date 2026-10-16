@@ -88,7 +88,7 @@ explicit callback object.
 
 ## Include the entity when game logic needs its handle
 
-ForEachEntity passes a borrowed `EntityRef` before the component parameters. Save its `Handle` when a result must retain the entity, for example the weakest target for a squad:
+ForEachEntity passes a borrowed `EntityRef` before the component parameters. Convert it to `Entity` when a result must retain the entity, for example the weakest target for a squad:
 
 ```csharp
 Entity weakestEntity = default;
@@ -232,6 +232,8 @@ public struct CompareValues<TLeft, TRight> : IForEach
 Here both registrations contain `float`, but they remain distinct rows. The functor can compare health and stamina without hard-coding either registration into its implementation.
 
 This API closes generic types at runtime. NativeAOT cannot currently guarantee code for arbitrary runtime-selected closures; the AOT probe for this API failed with missing native code for the closed executor. Verify the target deployment model when using it.
+
+For an entity-aware context functor, implement `IForEachContextEntity<TContext>` and declare `Invoke` with context first, then `EntityRef`, then the component parameters. Declare the functor and context types where generated code can access them; public top-level types are suitable. The entity parameter is borrowed and differs from the `Entity` handle received by a `WhereEntity` predicate.
 
 For the full generated shapes and argument order, see the [API grammar](https://github.com/Artromskiy/DeltaECS/blob/main/docs/API-GRAMMAR.md).
 

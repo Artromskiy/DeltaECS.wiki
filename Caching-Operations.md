@@ -59,6 +59,16 @@ public static class TypedOperationExample
 
 The generic call keeps the operation as a struct, without boxing. A local inferred with `var` also keeps its struct type. For a field in a non-generic class, use `IOperation` (which boxes once when assigned) or make the class generic.
 
+## Keep a generated terminal operation
+
+`WhereView` and `OrderedWhereView` in the API grammar identify generated API families, not literal field types. Use `var` for a local chain. To retain a void-returning terminal in a non-generic system, assign the returned operation to `IOperation`; a result terminal can be kept as `EcsResultOperation<TResult>`. There is no `AsOperation()` conversion. The interface assignment performs the one-time boxing described above.
+
+## Prepare typed handlers for repeated dynamic commands
+
+When a command repeatedly targets one entity and a runtime-selected `ComponentId`, dispatch each supported ID through a constrained component visitor during construction and retain the typed handler it creates. The command then looks up that handler and uses point `Has` / `GetRef<T>` access for its target. Reusing the visitor object while calling `TryVisit` on every command still repeats registration dispatch.
+
+See [Choosing the API](Choosing-the-API#preparation-reuse-and-lifetime) for the preparation pattern and the distinction between point commands and whole-world typed iteration.
+
 ## Choose where mutable state lives
 
 Functor operations keep a typed copy of the functor. `Invoke()` uses and updates that operation-owned copy, so its state carries across invocations:
