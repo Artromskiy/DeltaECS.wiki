@@ -1,148 +1,70 @@
-# Create, Add, Remove, Destroy
+# Structural changes and EntityData
 
-An arena round changes an entity's component set as the unit is recruited, equipped, knocked out, or removed from play. Choose the operation based on whether you are creating a new entity, changing its composition, or ending its lifetime.
-
-The examples continue with the ID-based world from the previous page. Its registrations include the component IDs used below; complete all registration before creating the arena entities.
-
-## Create a recruited unit
-
-Use Create<T...> when the initial component set is known. This version gives the new recruit concrete starting values:
+Use a direct typed call for known components, IDs for membership-only changes,
+and `EntityData` for a runtime-defined set of values on one entity. Position,
+Velocity and Paused below come from [Quick start](Quick-start).
 
 ```csharp
-Entity goblin = world.Create<Position, Health>(
-    positionId,
-    healthId,
-    new Position { X = 12f, Y = 5f },
-    new Health { Value = 80f });
-
-world.Add<Goblin>(goblin);
-world.Add<Recruitable>(goblin);
+Entity unit = world.Create<Position>();
+world.Add(unit, new Velocity(new Vector2(2, 1)));
+world.Set(unit, new Position(new Vector2(4, 8)));
+world.AddOrSet(unit, new Position(new Vector2(6, 8)));
+world.Remove<Velocity>(unit);
 ```
 
-If default component values are correct, create one entity with the runtime ID form. For a batch of recruits, pass an output span only when the handles will be needed later:
+| Intent | API | Behavior |
+| --- | --- | --- |
+| Create with defaults or typed values | `Create` | Returns an entity; batch forms can fill caller output |
+| Add missing components | `Add` | Existing values remain unchanged |
+| Update existing values | `Set` | Requires the selected components to be present |
+| Ensure components and update values | `AddOrSet` | Adds missing components and writes supplied values |
+| Remove membership | `Remove` | Entity remains alive |
+| End entity lifetime | `Destroy` | Invalidates the entity handle |
+
+For several known components, one variadic structural call applies a combined
+transition. Membership-only ID calls need no generic types. List/query forms
+return counts of affected entities:
 
 ```csharp
-Entity emptyRecruit = world.Create(positionId, healthId);
-
-Span<Entity> recruits = stackalloc Entity[3];
-
-world.Create<Position, Health>(
-    positionId,
-    healthId,
-    recruits.Length,
-    recruits);
+Query paused = world.WhereAll<Paused>();
+int unpaused = world.Remove<Paused>(in paused);
+int destroyed = world.Destroy(entities); // Supplied entity span/array
 ```
 
-Without an output span, world.Create<Position, Health>(count) creates the entities and returns the number created; their handles are not retained. A span or array output is useful when the same specific recruits will be equipped or added to a squad list.
+Immediate structural changes are forbidden inside an active traversal. Collect
+handles and apply a batch afterwards, or use a predicate terminal such as
+`world.Where(in q, predicate).Remove<Paused>().Invoke()`.
 
-## Add or initialize components
-
-When a chest pick adds new equipment, use Add with values. One call can add a set of components and initialize them together:
+## EntityData
 
 ```csharp
-bool equipped = world.Add(
-    goblin,
-    new Weapon { Damage = 12 },
-    new AttackCooldown { Seconds = 0.8f });
+ComponentId positionId = world.Components.GetPrimary<Position>();
+ComponentId pausedId = world.Components.GetPrimary<Paused>();
+var data = new EntityData();
+data.Add(positionId, new Position(new Vector2(4, 8)));
+data.Add(pausedId); // The world resolves membership without a typed payload
+Entity unit = world.Create(data);
+
+data.Set(positionId, new Position(new Vector2(12, 8)));
+int applied = world.Set(unit, data); // 2: the entire set is present
+world.AddOrSet(unit, data);
+
+data.Clear();
+data.AddOrSet(world, unit);          // Capture one entity, including its tags
+foreach (ComponentId id in data.ComponentIds)
+{
+    Console.WriteLine(id.Value);
+}
 ```
 
-The generated API also accepts an explicit type list and registration IDs. Use this when the CLR type alone does not identify the intended registration:
+`World.Add(entity, data)` returns the number of entries added.
+`World.Set(entity, data)` returns `data.Count`, or zero without applying values
+if any entry is missing. `World.AddOrSet` returns `void`. Presence-only entries
+preserve existing values; new data components receive defaults.
 
-```csharp
-int initializedResources = world.Add<float, float>(
-    recruits,
-    healthValueId,
-    staminaValueId,
-    80f,
-    35f);
-```
+Retain a data instance to reuse world-owned plans. Value changes keep preparation
+reusable; changes to its ID set invalidate it. Captures are shallow. The ID span
+borrows storage until the container changes. For full-world snapshots, prefer
+typed row traversals rather than capturing entities individually.
 
-For multiple entities selected by a query, use the query overload when the new components have default values:
-
-```csharp
-Query recruited = world
-    .WhereAll<Recruitable, Position>()
-    .WhereNone<KnockedOut>();
-
-int markedForCombat = world.Add<Armed>(in recruited);
-```
-
-Add behaves like TryAdd for each requested registration: existing components are left unchanged, while missing registrations are added. A single-entity call returns true when its composition changes; batch and query calls return the number of entities changed.
-
-## Remove a component or tag
-
-Removing Recruitable records that the unit has joined the squad, while leaving the entity itself alive:
-
-```csharp
-bool joinedSquad = world.Remove<Recruitable>(goblin);
-```
-
-You can remove a component from an entity list or query as well:
-
-```csharp
-int unequipped = world.Remove<Weapon>(recruits);
-
-Query exhausted = world.WhereAll(healthValueId, staminaValueId);
-int removedStamina = world.Remove(in exhausted, staminaValueId);
-
-world.Add<SpeedBoost>(recruits);
-Query expiredBoosts = world
-    .WhereAll<Position, SpeedBoost>()
-    .WhereNone<KnockedOut>();
-
-int removedBoosts = world.Remove<SpeedBoost>(in expiredBoosts);
-```
-
-The ID overload removes the selected stamina registration while leaving the health registration intact. Remove changes the component set only; the entity stays in the world and can still match other queries.
-
-## Use a value predicate when a query filter is not enough
-
-Queries filter on component and tag presence. When the rule depends on a value, use the Where pipeline and choose a structural terminal:
-
-```csharp
-Query unitsWithHealth = world.WhereAll<Position, Health>();
-
-// The combat pass has reduced this recruit's health to zero.
-world.GetRef<Health>(goblin, healthId).Value = 0f;
-
-int newlyKnockedOut = world
-    .Where(
-        in unitsWithHealth,
-        static (in Health health) => health.Value <= 0f)
-    .Add<KnockedOut>()
-    .Invoke();
-```
-
-This marks only units whose health reached zero. Avoid calling Add, Remove, or Destroy directly from an active ForEach callback; the Where terminal performs the selected operation as part of the pipeline.
-
-## Destroy an entity
-
-Destroy ends the entity's lifetime. Use it when a defeated unit should disappear from the world, rather than merely lose a tag or component:
-
-```csharp
-bool destroyedOne = world.Destroy(goblin);
-
-Query defeated = world
-    .WhereAll<KnockedOut>()
-    .WhereNone<Recruitable>();
-
-int destroyedFromQuery = world.Destroy(in defeated);
-int destroyedFromList = world.Destroy(recruits);
-```
-
-Single-entity operations return bool. Operations on a span, array, or query return the number of entities changed.
-
-## Apply one batch transition for a component set
-
-For a squad batch, prefer one multi-component Add over a sequence of separate batch calls. The generated call applies the requested set together instead of repeating the structural operation for each component:
-
-```csharp
-int upgrades = world.Add<Armor, Weapon>(
-    recruits,
-    new Armor { Value = 5 },
-    new Weapon { Damage = 18 });
-```
-
-The same pattern works with positional ComponentId selectors when several registrations share one CLR type. See [Components, Tags and Queries](Components,-Tags-and-Queries) for how to choose between typed and ID-based selection.
-
-Previous: [Components, Tags and Queries](Components,-Tags-and-Queries) · Next: [Entity Component Iteration](Entity-Component-Iteration)
+[Choosing the API](Choosing-the-API) · [Grammar](https://github.com/Artromskiy/DeltaECS/blob/main/docs/API-GRAMMAR.md#entity-data)

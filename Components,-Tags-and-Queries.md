@@ -1,200 +1,59 @@
-# Components, Tags and Queries
+# Components, tags and queries
 
-The arena contains different kinds of information. A unit's position and health change over time, while its race or current status often matters only as a yes/no fact. Components hold the data; tags describe membership; queries assemble both into the group a system should process.
-
-## Register the unit's components
-
-These are the data and marker types used throughout the examples:
+Register a CLR type with a stable `SchemaId`; retain its `ComponentId` when
+configuration selects registrations or several registrations share one type.
+The examples extend [Quick start](Quick-start).
 
 ```csharp
-using System;
-using Delta.ECS;
-
-public struct Position { public float X; public float Y; }
-public struct Velocity { public float X; public float Y; }
-public struct Acceleration { public float X; public float Y; }
-public struct SpeedScale { public float Value; }
-public struct Health { public float Value; }
-public struct Armor { public float Value; }
-public struct Mana { public float Value; }
-public struct Weapon { public int Damage; }
-public struct AttackCooldown { public float Seconds; }
-public struct Target { public Entity Value; }
-public struct Damage { public int Value; }
-public struct SpeedBoost { public float Seconds; }
-
-public struct Goblin { }
-public struct Dwarf { }
-public struct Elf { }
-public struct Human { }
-public struct Golem { }
-public struct Recruitable { }
-public struct KnockedOut { }
-public struct Defeated { }
-public struct Melee { }
-public struct Ranged { }
-public struct Visible { }
-public struct Selected { }
-public struct OnGround { }
-public struct Armed { }
+ComponentId energyId = world.Components.Register<float>(new SchemaId(20));
+ComponentId shieldId = world.Components.Register<float>(new SchemaId(21));
+Query resources = world.WhereAll(energyId, shieldId).WhereNone<Paused>();
 ```
 
-Register component types before creating entities that use them. For ordinary typed code, you can ignore the returned IDs:
+Typed calls select the primary registration. Explicit IDs select the intended
+registration while keeping ordinary typed access, e.g.
+`world.GetReadRef<float>(entity, shieldId)`. Use
+`world.Components.TryGetComponentId(schemaId, out var id)` to resolve a stable
+schema; `GetComponentIds<T>()` lists all registrations of a CLR type.
+
+## Select entities
+
+| Filter | Meaning | Example |
+| --- | --- | --- |
+| `WhereAll` | Every listed component/tag is present | `world.WhereAll<Position, Velocity>()` |
+| `WhereAny` | At least one shared alternative is present | `world.WhereAny(energyId, shieldId)` |
+| `WhereNone` | No listed component/tag is present | `query.WhereNone<Paused>()` |
+| Value overload | Exact grouped values | `world.WhereAll(new MemberOf(1))` |
+| `Where` predicate | Arbitrary values, checked per candidate | `world.Where(in q, static (in Position p) => p.Value.X > 0)` |
+
+Chain filters on the returned `Query`. Repeated `WhereAny` calls extend one OR
+set, rather than creating separate groups of alternatives. Queries see current
+matches and can be retained. For runtime-built ID sets, use `ReadOnlySpan<ComponentId>`
+or `QuerySpec` plus `world.CreateQuery(in spec)`.
+
+An empty non-primitive struct is a tag: it stores membership without a payload.
+The same add/remove/getter/iteration APIs apply; typed tag reads return a default
+value or dummy ref. A writable tag ref participates in change tracking.
+
+## Distinguish the two meanings of group
+
+**Entity value grouping** uses `Register<T>(schema, group: true)`: equal component
+values share archetypes and `WhereAll/Any/None(value)` selects them. Choose it for
+recurring squad/owner keys. See [Grouping and changes](Grouping-and-Changes).
+
+**Registration groups** label component IDs, for example those included in history:
 
 ```csharp
-var layouts = new ComponentRegistry();
-ulong nextSchemaId = 0;
-SchemaId NextSchemaId() => new(++nextSchemaId);
+[ComponentSchema(30)]
+[ComponentGroup(Groups.History)]
+public record struct Health(int Value);
 
-layouts.Register<Position>(NextSchemaId());
-layouts.Register<Velocity>(NextSchemaId());
-layouts.Register<Acceleration>(NextSchemaId());
-layouts.Register<SpeedScale>(NextSchemaId());
-layouts.Register<Health>(NextSchemaId());
-layouts.Register<Armor>(NextSchemaId());
-layouts.Register<Mana>(NextSchemaId());
-layouts.Register<Weapon>(NextSchemaId());
-layouts.Register<AttackCooldown>(NextSchemaId());
-layouts.Register<Target>(NextSchemaId());
-
-layouts.Register<Goblin>(NextSchemaId());
-layouts.Register<Dwarf>(NextSchemaId());
-layouts.Register<Elf>(NextSchemaId());
-layouts.Register<Human>(NextSchemaId());
-layouts.Register<Golem>(NextSchemaId());
-layouts.Register<Recruitable>(NextSchemaId());
-layouts.Register<KnockedOut>(NextSchemaId());
-layouts.Register<Defeated>(NextSchemaId());
-layouts.Register<Melee>(NextSchemaId());
-layouts.Register<Ranged>(NextSchemaId());
-layouts.Register<Visible>(NextSchemaId());
-layouts.Register<Selected>(NextSchemaId());
-layouts.Register<OnGround>(NextSchemaId());
-
-using var typedWorld = new World(layouts);
+public enum Groups { History, Temp }
 ```
 
-## Build the group a system needs
+After registering the generated catalog, `world.GetGroup(Groups.History)` returns
+its IDs. These groups do not select entities or alter storage. For flags,
+`GetGroup` looks up the exact value; a combined flags argument does not union
+individual groups. See the [group grammar](https://github.com/Artromskiy/DeltaECS/blob/main/docs/API-GRAMMAR.md).
 
-Suppose the next combat pass should consider living melee recruits from several races. WhereAll lists what every candidate must have, WhereAny lists acceptable alternatives, and WhereNone excludes disqualifying states:
-
-```csharp
-Query meleeRecruits = typedWorld
-    .WhereAll<Position, Health, Weapon, Recruitable, Melee>()
-    .WhereAny<Goblin, Dwarf, Elf>()
-    .WhereNone<KnockedOut, Defeated>();
-```
-
-This query means: the entity has position, health, a weapon, recruitable status, and the melee role; it is a goblin, dwarf, or elf; and it is neither knocked out nor defeated. Each call returns a new Query, so the base selection can be extended for another system:
-
-```csharp
-Query rangedRecruits = typedWorld
-    .WhereAll<Position, Health, Weapon, Recruitable, Ranged>()
-    .WhereNone<KnockedOut, Defeated>();
-
-Query allRecruits = typedWorld
-    .WhereAll<Position, Health, Recruitable>()
-    .WhereNone<KnockedOut, Defeated>();
-```
-
-Use WhereAny for one shared set of alternatives. Chaining another WhereAny adds more alternatives to that same set; it does not create a separate “one from each group” condition.
-
-## Use long typed filters when the whole composition matters
-
-A specialized system can require a longer component list. List every property its callback depends on; the generator emits the matching arity used by the project:
-
-```csharp
-Query fullyEquippedGoblins = typedWorld.WhereAll<
-    Position, Velocity, Acceleration, Health, Mana, Armor,
-    Weapon, AttackCooldown, Target, Goblin, Melee, Recruitable,
-    Visible, Selected, OnGround>();
-```
-
-This is useful when a system needs a precise unit shape—for example, when applying a formation bonus only to selected goblins that can move, fight, carry mana, and stand on the arena floor. You do not need to hand-write an arity-specific query implementation.
-
-## Select repeated component types with ComponentId
-
-Most code can use component types directly. Use ComponentId when the same CLR type is registered more than once, such as two independent float values for health and stamina. Keep these IDs from Register<T> when setting up the world:
-
-```csharp
-var idLayouts = new ComponentRegistry();
-ulong nextSchemaId = 100;
-SchemaId NextSchemaId() => new(++nextSchemaId);
-
-ComponentId positionId = idLayouts.Register<Position>(NextSchemaId());
-ComponentId healthId = idLayouts.Register<Health>(NextSchemaId());
-ComponentId healthValueId = idLayouts.Register<float>(NextSchemaId());
-ComponentId staminaValueId = idLayouts.Register<float>(NextSchemaId());
-ComponentId knockedOutId = idLayouts.Register<KnockedOut>(NextSchemaId());
-
-idLayouts.Register<Velocity>(NextSchemaId());
-idLayouts.Register<Acceleration>(NextSchemaId());
-idLayouts.Register<SpeedScale>(NextSchemaId());
-idLayouts.Register<Armor>(NextSchemaId());
-idLayouts.Register<Mana>(NextSchemaId());
-idLayouts.Register<Weapon>(NextSchemaId());
-idLayouts.Register<AttackCooldown>(NextSchemaId());
-idLayouts.Register<Target>(NextSchemaId());
-idLayouts.Register<Damage>(NextSchemaId());
-idLayouts.Register<SpeedBoost>(NextSchemaId());
-
-idLayouts.Register<Goblin>(NextSchemaId());
-idLayouts.Register<Dwarf>(NextSchemaId());
-idLayouts.Register<Elf>(NextSchemaId());
-idLayouts.Register<Human>(NextSchemaId());
-idLayouts.Register<Golem>(NextSchemaId());
-idLayouts.Register<Recruitable>(NextSchemaId());
-idLayouts.Register<Defeated>(NextSchemaId());
-idLayouts.Register<Melee>(NextSchemaId());
-idLayouts.Register<Ranged>(NextSchemaId());
-idLayouts.Register<Visible>(NextSchemaId());
-idLayouts.Register<Selected>(NextSchemaId());
-idLayouts.Register<OnGround>(NextSchemaId());
-idLayouts.Register<Armed>(NextSchemaId());
-
-using var world = new World(idLayouts);
-```
-
-The generator emits positional overloads for the argument counts used at each call site. These are ordinary generated methods, not C# 13 `params` collections, so this syntax works in a C# 9 project with the generator enabled. Each call returns a new `Query`; chaining combines additional requirements, alternatives, or exclusions into one reusable selection:
-
-```csharp
-Query resourceCarriers = world
-    .WhereAll(positionId)
-    .WhereAll(healthValueId, staminaValueId)
-    .WhereNone(knockedOutId)
-    .WhereNone<Defeated>();
-```
-
-The chain describes one reusable set of matching entities; pass the resulting `Query` to an iteration operation to process that set.
-
-When the IDs are assembled dynamically or the generator is not available, pass an explicit `ReadOnlySpan<ComponentId>` to the runtime query API instead.
-
-ID-based and typed filters can also be mixed:
-
-```csharp
-Query activeGoblinOrDwarfResources = world
-    .WhereAll(positionId, healthValueId)
-    .WhereAll(staminaValueId)
-    .WhereAny<Goblin, Dwarf>()
-    .WhereNone<KnockedOut, Defeated>();
-```
-
-For fixed component types, the generic form is usually easier to read. IDs are valuable when one CLR type represents several independently selected values, such as health, stamina, damage, or mana. This ID-based world is also used by the structural mutation and iteration examples that follow.
-
-## Use tags for membership, components for values
-
-An empty non-primitive struct is automatically a tag when registered. A tag answers a membership question; it does not store a value to read:
-
-```csharp
-Entity scout = typedWorld.Create<Position>();
-typedWorld.Add(scout, new Goblin());
-bool isGoblin = typedWorld.Has<Goblin>(scout);
-
-Query activeScouts = typedWorld
-    .WhereAll<Goblin, Position>()
-    .WhereNone<KnockedOut>();
-```
-
-A tag is a good fit for “is a goblin,” “is recruited,” or “is knocked out.” Use a data component when the system needs a value, such as Health.Value, a timer, or the unit's current target. Tag filters work in the same query builder as data components, and adding or removing a tag does not move the entity's component data rows.
-
-Previous: [Quick start](Quick-start) · Next: [Create, Add, Remove, Destroy](Create,-Add,-Remove,-Destroy)
+[Choosing the API](Choosing-the-API) · [Structural changes and EntityData](Create,-Add,-Remove,-Destroy)
